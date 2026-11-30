@@ -250,6 +250,14 @@ textarea.pap-input { resize:vertical; line-height:1.55; }
 /* Daftar planning yang lahir dari meeting */
 .pap-linked-list { display:flex; flex-direction:column; gap:8px; margin:0; padding:0; list-style:none; }
 .pap-linked-list button { display:flex; align-items:center; gap:12px; width:100%; padding:10px 12px; border:1px solid var(--pap-border); border-radius:12px; background:transparent; color:var(--pap-text); text-align:left; cursor:pointer; }
+.pap-cust-designs { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; margin:0; padding:0; list-style:none; }
+.pap-cust-designs a { display:flex; flex-direction:column; gap:4px; padding:8px; border:1px solid var(--pap-border); border-radius:12px; color:var(--pap-text); text-decoration:none; min-width:0; }
+.pap-cust-designs a:hover { border-color:#7c5cfc; background:rgb(124 92 252 / .05); }
+.pap-cust-designs strong, .pap-cust-designs small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pap-cust-designs small { color:var(--pap-muted, #6b7280); font-size:12px; }
+.pap-cust-thumb { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px; background:rgb(124 92 252 / .06); overflow:hidden; color:#7c5cfc; font-size:12px; }
+.pap-cust-thumb img { width:100%; height:100%; object-fit:contain; background:#fff; }
+.pap-cust-thumb svg { width:32px; height:32px; }
 .pap-linked-list button:hover { border-color:#7c5cfc; background:rgb(124 92 252 / .05); }
 .pap-linked-list button > svg { flex:none; width:16px; height:16px; color:var(--pap-muted); }
 .pap-linked-main { flex:1; min-width:0; }
