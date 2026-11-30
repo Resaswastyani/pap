@@ -176,8 +176,8 @@ export async function readMarketingSection(body: Record<string, unknown>) {
     extra.customer_id = c ? Number(c.id) : null
   }
   if ('so_accurate_id' in body) { extra.so_accurate_id = num(body.so_accurate_id); extra.so_number = str(body.so_number, 80) || null }
-  // Isian PPIC (jumlah gambar, campuran bahan baku, aturan packing): hanya diubah bila dikirim
-  const ppic = Object.fromEntries(Object.entries(readPpicSection(body)).filter(([k]) => k in body))
+  // Isian PPIC (jumlah gambar, campuran bahan baku) & aturan packing: hanya diubah bila dikirim
+  const ppic = Object.fromEntries(Object.entries({ ...readPpicSection(body), aturan_packing: str(body.aturan_packing, 5000) || null }).filter(([k]) => k in body))
   return {
     ...extra,
     ...ppic,
@@ -194,7 +194,6 @@ export function readPpicSection(body: Record<string, unknown>) {
   return {
     jumlah_gambar: dec(body.jumlah_gambar, 'Jumlah gambar per kantong', 100),
     campuran_bahan: str(body.campuran_bahan, 5000) || null,
-    aturan_packing: str(body.aturan_packing, 5000) || null,
   }
 }
 
@@ -248,13 +247,13 @@ async function usersOf(where: string) {
 export const teknikUsers = () => usersOf("d.code = 'teknik'")
 export const direksiUsers = () => usersOf("d.code = 'general_manager'")
 
-// Pengajuan dari Marketing / Prospek / Data Produk diserahkan ke Teknik: PPIC diminta melengkapi campuran bahan baku & aturan packing
+// Pengajuan dari Marketing / Prospek / Data Produk diserahkan ke Teknik: PPIC diminta melengkapi jumlah gambar & campuran bahan baku
 export async function notifyPpicFill(a: { id: number; nomor: string; nama_produk: string; nama_customer: string; sumber?: string | null }, exclude?: number) {
   if (a.sumber === 'ppic') return
   const users = (await usersOf("d.code = 'ppic'")).filter((id) => id !== exclude)
   if (!users.length) return
   await pushToUsers(await notify(users, {
-    type: 'analisa_teknik', title: 'Lengkapi campuran bahan baku & aturan packing (PPIC)', body: `${a.nomor} · ${a.nama_produk} · ${a.nama_customer}`,
+    type: 'analisa_teknik', title: 'Lengkapi jumlah gambar & campuran bahan baku (PPIC)', body: `${a.nomor} · ${a.nama_produk} · ${a.nama_customer}`,
     page: 'Analisa Teknik PPIC', pageId: a.id, refKey: `at:${a.id}:ppic-isi`,
   }))
 }

@@ -19,7 +19,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
     item: a,
     can: {
       marketing: canSubmitSection(user) && a.status !== 'selesai',
-      // Isian PPIC (jumlah gambar, campuran bahan baku, aturan packing): juga untuk pengajuan Marketing
+      // Isian PPIC (jumlah gambar, campuran bahan baku): juga untuk pengajuan Marketing
       ppic: canPpicSection(user) && a.status !== 'selesai',
       teknik: canTeknikSection(user) && a.status !== 'draft' && a.status !== 'selesai',
       direksi: canDireksiSection(user) && (a.status === 'dianalisa' || a.status === 'selesai'),
@@ -45,7 +45,7 @@ export const PUT = handle(async (request: Request, ctx: Ctx) => {
     if (!canPpicSection(user)) fail(403, 'Bagian ini diisi oleh PPIC.')
     if (a.status === 'selesai') fail(400, 'Analisa sudah selesai (ada rekomendasi Direksi).')
     await db.query('UPDATE prospect_tech_analyses SET ?, updated_by = ? WHERE id = ?', [readPpicSection(body), user.id, a.id])
-    await logActivity(request, user, { module: 'Prospek', action: 'update', entity: { type: 'tech_analysis', id: a.id, label: a.nomor }, description: `Mengisi campuran bahan baku & aturan packing (PPIC) analisa teknik ${a.nomor}` })
+    await logActivity(request, user, { module: 'Prospek', action: 'update', entity: { type: 'tech_analysis', id: a.id, label: a.nomor }, description: `Mengisi jumlah gambar & campuran bahan baku (PPIC) analisa teknik ${a.nomor}` })
     return NextResponse.json({ ok: true, toast: `Isian PPIC ${a.nomor} disimpan.` })
   }
   if (body.bagian === 'teknik') {
