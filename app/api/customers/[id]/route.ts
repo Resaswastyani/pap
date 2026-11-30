@@ -29,7 +29,17 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
      FROM customer_products p WHERE ${PRODUCT_OF_CUSTOMER} ORDER BY p.status, (last_order IS NULL), last_order DESC, p.nama LIMIT 100`,
     [customer.accurate_id, customer.id, customer.id],
   )
+  // Desain produk customer ini (file di Data Produk), terbaru dulu
+  const productIds = products.map((row) => Number(row.id))
+  const [designs] = productIds.length
+    ? await db.query<RowDataPacket[]>(
+        `SELECT f.id, f.product_id, f.name, f.mime, f.created_at, p.nama AS product_name FROM customer_product_files f
+         JOIN customer_products p ON p.id = f.product_id WHERE f.product_id IN (?) ORDER BY f.created_at DESC, f.id DESC LIMIT 60`,
+        [productIds],
+      )
+    : [[]]
   return NextResponse.json({
+    designs,
     item: { ...customer, order_count: Number(customer.order_count), total_amount: Number(customer.total_amount) },
     invoices: invoices.map((row) => ({ ...row, total_amount: row.total_amount === null ? null : Number(row.total_amount) })),
     products: products.map((row) => ({ ...row, file_count: Number(row.file_count) })),
