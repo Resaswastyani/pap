@@ -257,6 +257,7 @@ textarea.pap-input { resize:vertical; line-height:1.55; }
 .pap-cust-designs small { color:var(--pap-muted, #6b7280); font-size:12px; }
 .pap-cust-thumb { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px; background:rgb(124 92 252 / .06); overflow:hidden; color:#7c5cfc; font-size:12px; }
 .pap-cust-thumb img { width:100%; height:100%; object-fit:contain; background:#fff; }
+.pap-cust-noprev { display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--pap-muted); }
 .pap-cust-thumb svg { width:32px; height:32px; }
 .pap-linked-list button:hover { border-color:#7c5cfc; background:rgb(124 92 252 / .05); }
 .pap-linked-list button > svg { flex:none; width:16px; height:16px; color:var(--pap-muted); }
