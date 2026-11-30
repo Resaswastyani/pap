@@ -38,8 +38,15 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
         [productIds],
       )
     : [[]]
+  // Desain dari Master Data › Logo & Desain (Google Drive) yang terhubung ke customer ini
+  const [driveDesigns] = await db.query<RowDataPacket[]>(
+    `SELECT id, name, mime, has_thumbnail, web_link, bulan, brand, modified_at FROM drive_files
+     WHERE customer_id = ? ORDER BY modified_at DESC LIMIT 60`,
+    [customer.id],
+  )
   return NextResponse.json({
     designs,
+    driveDesigns: driveDesigns.map((row) => ({ ...row, has_thumbnail: !!row.has_thumbnail })),
     item: { ...customer, order_count: Number(customer.order_count), total_amount: Number(customer.total_amount) },
     invoices: invoices.map((row) => ({ ...row, total_amount: row.total_amount === null ? null : Number(row.total_amount) })),
     products: products.map((row) => ({ ...row, file_count: Number(row.file_count) })),
