@@ -86,6 +86,8 @@ ${kop}
   ${row('Tebal (mm)', n(a.tebal_mm, 4), '', true)}
   ${row('POLOS / Jml Print', esc(print), `Tingkat Kesulitan Print = ${esc(a.kesulitan_print ?? '')}`, true)}
   ${row('Jumlah Gambar / Kantong <i>(diisi PPIC)</i>', a.jumlah_gambar !== null ? n(a.jumlah_gambar) : '', '', true)}
+  ${row('Campuran Bahan Baku <i>(diisi PPIC)</i>', br(a.campuran_bahan), '', true)}
+  ${row('Aturan Packing <i>(diisi PPIC)</i>', br(a.aturan_packing), '', true)}
   ${row('Spec Lainnya <span class="ta1-muted">(Airhole, Pillow Case, dll)</span>', br(a.spec_lainnya), '', true)}
   ${row('<b>Qty Order</b>', qty, esc(frek))}
   ${row('<b>Critical to Quality</b>', br(a.critical_to_quality))}
@@ -151,6 +153,8 @@ ${kop}
   ${r('<b>Nomor Order / Buffer Stock</b> <i>(diisi PPIC)</i>', esc(a.so_number ?? ''))}
   ${r('<b>Nama Customer</b> <i>(diisi PPIC)</i>', esc(a.nama_customer))}
   ${r('Jumlah Gambar / Kantong <i>(diisi PPIC)</i>', a.jumlah_gambar !== null ? n(a.jumlah_gambar) : '')}
+  ${r('<b>Campuran Bahan Baku</b> <i>(diisi PPIC)</i>', br(a.campuran_bahan))}
+  ${r('<b>Aturan Packing</b> <i>(diisi PPIC)</i>', br(a.aturan_packing))}
   ${r('<b>Diajukan oleh</b> <i>(diisi PPIC)</i>', ttd.tgl('pengaju', a.tanggal_serah), ttd.nama('pengaju', a.created_name), paraf('pengaju', false))}
   ${r('<b>Dibuat oleh</b> <i>(diisi Tehnik)</i>', ttd.tgl('teknik', a.teknik_at), ttd.nama('teknik', a.teknik_name), paraf('teknik', !!a.teknik_name))}
   ${r('<b>Disetujui</b> <i>(diisi Direksi / Opr Mgr)</i>', ttd.tgl('direksi', a.direksi_at), ttd.nama('direksi', a.direksi_name), paraf('direksi', !!a.direksi_name))}

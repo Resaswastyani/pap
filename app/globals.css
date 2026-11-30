@@ -3122,6 +3122,10 @@ button.pap-ap-gantt-label { cursor:pointer; }
 .pap-ta-section { display:flex; flex-direction:column; gap:12px; }
 .pap-ta-actions { margin-top:4px; }
 .pap-ta-gambar { display:flex; flex-direction:column; gap:10px; padding:12px; border:1px dashed var(--pap-border); border-radius:12px; background:rgb(127 127 127 / .04); }
+/* Isian PPIC (jumlah gambar, campuran bahan baku, aturan packing) */
+.pap-ta-ppic { display:flex; flex-direction:column; gap:10px; margin:12px 0; padding:12px; border:1px solid var(--pap-border); border-left:3px solid var(--pap-purple); border-radius:12px; }
+.pap-ta-ppic .pap-ta-sub-h { margin:0; }
+.pap-ta-ppic-need { margin-top:4px; color:#b7791f; font-weight:600; }
 .pap-ta-desain { display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
 .pap-ta-desain .pap-oc-designs { width:100%; }
 .pap-ta-desain-label { font-size:12px; font-weight:700; }
