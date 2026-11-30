@@ -87,7 +87,7 @@ ${kop}
   ${row('POLOS / Jml Print', esc(print), `Tingkat Kesulitan Print = ${esc(a.kesulitan_print ?? '')}`, true)}
   ${row('Jumlah Gambar / Kantong <i>(diisi PPIC)</i>', a.jumlah_gambar !== null ? n(a.jumlah_gambar) : '', '', true)}
   ${row('Campuran Bahan Baku <i>(diisi PPIC)</i>', br(a.campuran_bahan), '', true)}
-  ${row('Aturan Packing <i>(diisi PPIC)</i>', br(a.aturan_packing), '', true)}
+  ${row('Aturan Packing <i>(diisi Marketing)</i>', br(a.aturan_packing), '', true)}
   ${row('Spec Lainnya <span class="ta1-muted">(Airhole, Pillow Case, dll)</span>', br(a.spec_lainnya), '', true)}
   ${row('<b>Qty Order</b>', qty, esc(frek))}
   ${row('<b>Critical to Quality</b>', br(a.critical_to_quality))}

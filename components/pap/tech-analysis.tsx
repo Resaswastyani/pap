@@ -219,26 +219,25 @@ function MarketingFields({ v, set, disabled, products, onPickProduct, lockNames,
         {v.frekuensi === 'rutin' && <Field label="Rutin per ... bulan"><input className="pap-input" inputMode="numeric" disabled={disabled} value={v.rutin_bulan} onChange={numOnly('rutin_bulan')} placeholder="1" /></Field>}
       </div>
       <Field label="Critical to quality" full><textarea className="pap-input" rows={2} maxLength={5000} disabled={disabled} value={v.critical_to_quality} onChange={on('critical_to_quality')} placeholder="mis. kekuatan sealing, warna logo harus sesuai, tidak boleh bau" /></Field>
+      <Field label="Aturan packing" full><textarea className="pap-input" rows={2} maxLength={5000} disabled={disabled} value={v.aturan_packing} onChange={on('aturan_packing')} placeholder="mis. 100 lembar / pack, 20 pack / karung, label di luar" /></Field>
       {gambar}
     </div>
   )
 }
 
-// ---------- Isian PPIC: jumlah gambar, campuran bahan baku, aturan packing ----------
-// Diisi PPIC, baik pengajuan dari Sales Order maupun dari Marketing (PPIC melengkapi setelah diajukan)
-type PpicValues = Pick<MarketingValues, 'jumlah_gambar' | 'campuran_bahan' | 'aturan_packing'>
-const ppicValues = (a?: Partial<Analysis>): PpicValues => ({ jumlah_gambar: fmt(a?.jumlah_gambar), campuran_bahan: a?.campuran_bahan ?? '', aturan_packing: a?.aturan_packing ?? '' })
-const ppicMissing = (a: Partial<Analysis>) => !a.campuran_bahan?.trim() || !a.aturan_packing?.trim()
+// ---------- Isian PPIC: jumlah gambar & campuran bahan baku ----------
+// Diisi PPIC, baik pengajuan dari Sales Order maupun dari Marketing (PPIC melengkapi setelah diajukan).
+// Aturan packing ada di spek order (diisi Marketing saat mengajukan, atau PPIC dari Sales Order).
+type PpicValues = Pick<MarketingValues, 'jumlah_gambar' | 'campuran_bahan'>
+const ppicValues = (a?: Partial<Analysis>): PpicValues => ({ jumlah_gambar: fmt(a?.jumlah_gambar), campuran_bahan: a?.campuran_bahan ?? '' })
+const ppicMissing = (a: Partial<Analysis>) => !a.campuran_bahan?.trim()
 function PpicFields({ v, set, disabled }: { v: PpicValues; set: (patch: Partial<PpicValues>) => void; disabled?: boolean }) {
   return (
     <div className="pap-ta-ppic">
       <h4 className="pap-ta-sub-h"><ClipboardCheck className="pap-inline-icon" /> Diisi PPIC</h4>
-      <div className="pap-form-grid pap-ta-grid4">
-        <Field label="Jumlah gambar / kantong"><input className="pap-input" inputMode="numeric" disabled={disabled} value={v.jumlah_gambar} onChange={(e) => set({ jumlah_gambar: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="mis. 2" /></Field>
-      </div>
       <div className="pap-form-grid">
+        <Field label="Jumlah gambar / kantong"><input className="pap-input" inputMode="numeric" disabled={disabled} value={v.jumlah_gambar} onChange={(e) => set({ jumlah_gambar: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="mis. 2" /></Field>
         <Field label="Campuran bahan baku"><textarea className="pap-input" rows={3} maxLength={5000} disabled={disabled} value={v.campuran_bahan} onChange={(e) => set({ campuran_bahan: e.target.value })} placeholder="mis. HD 70% + LLDPE 25% + masterbatch putih 5%" /></Field>
-        <Field label="Aturan packing"><textarea className="pap-input" rows={3} maxLength={5000} disabled={disabled} value={v.aturan_packing} onChange={(e) => set({ aturan_packing: e.target.value })} placeholder="mis. 100 lembar / pack, 20 pack / karung, label di luar" /></Field>
       </div>
     </div>
   )
@@ -395,7 +394,7 @@ function TechAnalysisDetail({ id, user, onClose, onChanged }: { id: number; user
     }
   }
   // Isian PPIC disimpan terpisah (bagian 'ppic') agar simpan spek Marketing tidak menimpanya
-  const { jumlah_gambar: _jg, campuran_bahan: _cb, aturan_packing: _ap, ...spek } = mv
+  const { jumlah_gambar: _jg, campuran_bahan: _cb, ...spek } = mv
   const saveMarketing = () => run(() => api(`/api/tech-analyses/${id}`, { method: 'PUT', json: { bagian: 'marketing', ...spek, prospect_id: a?.prospect_id } }), 'Spek order disimpan.')
   const savePpic = () => run(() => api(`/api/tech-analyses/${id}`, { method: 'PUT', json: { bagian: 'ppic', ...pv } }), 'Isian PPIC disimpan.')
   const saveTeknik = (selesai: boolean) => run(() => api(`/api/tech-analyses/${id}`, { method: 'PUT', json: { bagian: 'teknik', proses, ...tv, selesai } }), selesai ? 'Analisa teknik selesai dan diparaf. Marketing & Direksi diberi tahu.' : 'Analisa disimpan (belum diparaf).')
@@ -454,7 +453,7 @@ function TechAnalysisDetail({ id, user, onClose, onChanged }: { id: number; user
           <PpicFields v={pv} set={(p) => setPv({ ...pv, ...p })} disabled={!can.ppic} />
           {can.ppic && (
             <div className="pap-inline-actions pap-ta-actions">
-              {a.sumber !== 'ppic' && <small className="pap-muted">Pengajuan dari Marketing: campuran bahan baku & aturan packing dilengkapi PPIC.</small>}
+              {a.sumber !== 'ppic' && <small className="pap-muted">Pengajuan dari Marketing: jumlah gambar & campuran bahan baku dilengkapi PPIC.</small>}
               <span className="pap-spacer" />
               <button type="button" className="pap-btn" disabled={busy} onClick={savePpic}><Save /> Simpan isian PPIC</button>
             </div>
@@ -632,13 +631,13 @@ export function ProspectPicker({ value, onPick, onError }: { value: (TaPrefill &
 export type TeknikSpec = {
   minta: boolean; panjang_cm: string; lebar_cm: string; tebal_mm: string; print_jenis: '' | 'polos' | 'print'; jumlah_warna: string; kesulitan_print: string
   spec_lainnya: string; frekuensi: '' | 'sekali' | 'rutin'; rutin_bulan: string; critical_to_quality: string
-  jumlah_gambar?: string; desain?: Desain[]
+  jumlah_gambar?: string; aturan_packing?: string; desain?: Desain[]
   // File gambar yang belum diunggah (diunggah ke analisanya setelah prospek / produk disimpan; tidak ikut JSON)
   files?: PendingAttachments
   analysis?: { id: number; nomor: string; status: Status } | null
   mintaManual?: boolean
 }
-export const emptyTeknik = (): TeknikSpec => ({ minta: false, panjang_cm: '', lebar_cm: '', tebal_mm: '', print_jenis: '', jumlah_warna: '', kesulitan_print: '', spec_lainnya: '', frekuensi: '', rutin_bulan: '', critical_to_quality: '', jumlah_gambar: '', desain: [] })
+export const emptyTeknik = (): TeknikSpec => ({ minta: false, panjang_cm: '', lebar_cm: '', tebal_mm: '', print_jenis: '', jumlah_warna: '', kesulitan_print: '', spec_lainnya: '', frekuensi: '', rutin_bulan: '', critical_to_quality: '', jumlah_gambar: '', aturan_packing: '', desain: [] })
 // Isian teknik untuk dikirim ke server (tanpa file yang belum diunggah)
 export const teknikForSave = (t: TeknikSpec | null | undefined) => (t ? (({ files: _files, ...rest }) => rest)(t) : t)
 
@@ -651,7 +650,7 @@ export async function loadProductTeknik(productId: number): Promise<TeknikSpec |
   return {
     minta: true, panjang_cm: fmt(a.panjang_cm), lebar_cm: fmt(a.lebar_cm), tebal_mm: fmt(a.tebal_mm), print_jenis: a.print_jenis ?? '', jumlah_warna: fmt(a.jumlah_warna),
     kesulitan_print: a.kesulitan_print ?? '', spec_lainnya: a.spec_lainnya ?? '', frekuensi: a.frekuensi ?? '', rutin_bulan: fmt(a.rutin_bulan), critical_to_quality: a.critical_to_quality ?? '',
-    jumlah_gambar: fmt(a.jumlah_gambar), desain: a.desain ?? [],
+    jumlah_gambar: fmt(a.jumlah_gambar), aturan_packing: a.aturan_packing ?? '', desain: a.desain ?? [],
     analysis: { id: a.id, nomor: a.nomor, status: a.status },
   }
 }
@@ -663,7 +662,7 @@ export async function loadProspectTeknik(prospectId: number) {
     map.set(a.nama_produk.trim().toLowerCase(), {
       minta: true, panjang_cm: fmt(a.panjang_cm), lebar_cm: fmt(a.lebar_cm), tebal_mm: fmt(a.tebal_mm), print_jenis: a.print_jenis ?? '', jumlah_warna: fmt(a.jumlah_warna),
       kesulitan_print: a.kesulitan_print ?? '', spec_lainnya: a.spec_lainnya ?? '', frekuensi: a.frekuensi ?? '', rutin_bulan: fmt(a.rutin_bulan), critical_to_quality: a.critical_to_quality ?? '',
-      jumlah_gambar: fmt(a.jumlah_gambar), desain: a.desain ?? [],
+      jumlah_gambar: fmt(a.jumlah_gambar), aturan_packing: a.aturan_packing ?? '', desain: a.desain ?? [],
       analysis: { id: a.id, nomor: a.nomor, status: a.status },
     })
   }
@@ -695,7 +694,7 @@ export function TeknikSpecPanel({ value, onChange }: { value: TeknikSpec | null 
   const set = (patch: Partial<TeknikSpec>) => {
     const next = { ...(t ?? emptyTeknik()), ...patch }
     if (!('minta' in patch) && !next.mintaManual) {
-      next.minta = [next.panjang_cm, next.lebar_cm, next.tebal_mm, next.print_jenis, next.jumlah_warna, next.kesulitan_print, next.spec_lainnya, next.frekuensi, next.critical_to_quality, next.jumlah_gambar].some((x) => String(x ?? '').trim())
+      next.minta = [next.panjang_cm, next.lebar_cm, next.tebal_mm, next.print_jenis, next.jumlah_warna, next.kesulitan_print, next.spec_lainnya, next.frekuensi, next.critical_to_quality, next.jumlah_gambar, next.aturan_packing].some((x) => String(x ?? '').trim())
         || !!next.desain?.length || !!(next.files && pendingCount(next.files))
     }
     onChange(next)
@@ -730,6 +729,7 @@ export function TeknikSpecPanel({ value, onChange }: { value: TeknikSpec | null 
                 <label className="full"><span>Spec lainnya (airhole, pillow case, dll.)</span><input className="pap-input" maxLength={1000} value={t?.spec_lainnya ?? ''} onChange={txt('spec_lainnya')} placeholder="Kosong = pakai Spek khusus / catatan produk" /></label>
                 <label><span>Jumlah gambar / kantong (diisi PPIC)</span><input className="pap-input" inputMode="numeric" value={t?.jumlah_gambar ?? ''} onChange={num('jumlah_gambar')} placeholder="mis. 2" /></label>
                 <label className="full"><span>Critical to quality</span><input className="pap-input" maxLength={1000} value={t?.critical_to_quality ?? ''} onChange={txt('critical_to_quality')} placeholder="mis. sealing kuat, warna logo sesuai" /></label>
+                <label className="full"><span>Aturan packing</span><input className="pap-input" maxLength={1000} value={t?.aturan_packing ?? ''} onChange={txt('aturan_packing')} placeholder="mis. 100 lembar / pack, 20 pack / karung" /></label>
               </div>
               {/* Gambar per produk: file baru diunggah setelah disimpan; yang sudah tersimpan tampil di analisanya */}
               <GambarProduk desain={t?.desain ?? []} onDesain={(d) => set({ desain: d })} analysisId={t?.analysis?.id}
@@ -789,7 +789,7 @@ export function TechAnalysisMarketingPage({ user, focusId }: { user: UserProfile
 }
 
 export function TechAnalysisPpicPage({ user, focusId }: { user: UserProfile; focusId?: number | null }) {
-  // Dari Sales Order: pengajuan PPIC; Dari Marketing: PPIC melengkapi campuran bahan baku & aturan packing
+  // Dari Sales Order: pengajuan PPIC; Dari Marketing: PPIC melengkapi jumlah gambar & campuran bahan baku
   const [asal, setAsal] = useState<'ppic' | 'marketing'>('ppic')
   return (
     <>
@@ -797,7 +797,7 @@ export function TechAnalysisPpicPage({ user, focusId }: { user: UserProfile; foc
         <div>
           <p className="pap-eyebrow">PPIC</p>
           <h1>Analisa Teknik PPIC</h1>
-          <span>Ajukan analisa teknik untuk produk yang sudah ada di Sales Order Accurate: customer & produk terisi dari SO, tinggal lengkapi spek, jumlah gambar per kantong, campuran bahan baku, aturan packing, dan gambar produk. Pengajuan dari Marketing juga dilengkapi PPIC di tab Dari Marketing.</span>
+          <span>Ajukan analisa teknik untuk produk yang sudah ada di Sales Order Accurate: customer & produk terisi dari SO, tinggal lengkapi spek, jumlah gambar per kantong, campuran bahan baku, aturan packing, dan gambar produk. Pengajuan dari Marketing dilengkapi PPIC (jumlah gambar & campuran bahan baku) di tab Dari Marketing.</span>
         </div>
       </div>
       <div className="pap-segmented pap-page-tabs" role="tablist" aria-label="Asal pengajuan">
