@@ -1,0 +1,454 @@
+// AI Agent WhatsApp (menu khusus divisi IT).
+// Pesan WhatsApp masuk lewat gateway Baileys (folder wa-gateway, layanan terpisah) -> /api/wa/inbound.
+// Gemini memberi label chat, mengisi janji temu (Jadwal Visit + Prospek), tiket komplain (Kendala Customer),
+// tanya order / pengiriman (data SO Accurate), dan membaca bukti transfer BCA / QRIS (dicocokkan ke faktur Accurate).
+// Data Accurate hanya DIBACA dari tabel hasil sinkron; tidak ada yang ditulis ke Accurate.
+import { randomBytes } from 'node:crypto'
+import type { ResultSetHeader, RowDataPacket } from 'mysql2'
+import { fail } from '@/lib/api'
+import { nextComplaintNumber } from '@/lib/complaints'
+import { db } from '@/lib/db'
+import { normalizePhone } from '@/lib/marketing'
+import { notify } from '@/lib/notifications'
+import { pushToUsers } from '@/lib/push'
+import type { UserProfile } from '@/lib/users'
+
+type Row = RowDataPacket & Record<string, unknown>
+
+export const WA_PAGE = 'AI Agent WhatsApp'
+export const IT_DIVISION = 'staff_it'
+// Hanya divisi IT (bukan semua admin) yang membuka menu ini
+export const isWaAgentUser = (u: UserProfile) => u.division.code === IT_DIVISION && u.menus.includes('wa-agent' as never)
+export function requireWaAgent(u: UserProfile) {
+  if (!isWaAgentUser(u)) fail(403, 'Menu AI Agent WhatsApp hanya untuk divisi IT.')
+}
+
+export const WA_LABELS = {
+  tanya_produk: 'Tanya produk / harga',
+  minta_penawaran: 'Minta penawaran',
+  order_baru: 'Order baru',
+  status_order: 'Status order / pengiriman',
+  komplain: 'Komplain',
+  janji_temu: 'Janji temu',
+  pembayaran: 'Pembayaran',
+  lainnya: 'Lainnya',
+} as const
+export type WaLabel = keyof typeof WA_LABELS
+const isLabel = (v: unknown): v is WaLabel => typeof v === 'string' && v in WA_LABELS
+
+// ---------- Pengaturan ----------
+export async function getSettings() {
+  const [rows] = await db.query<Row[]>('SELECT k, v FROM wa_settings')
+  const m = new Map(rows.map((r) => [String(r.k), r.v === null ? '' : String(r.v)]))
+  return {
+    auto_reply: m.get('auto_reply') === '1',
+    default_sales_id: Number(m.get('default_sales_id')) || null,
+    info_pembayaran: m.get('info_pembayaran') ?? '',
+    info_perusahaan: m.get('info_perusahaan') ?? '',
+    broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
+    qris_image: m.get('qris_image') ?? '',
+  }
+}
+export type WaSettings = Awaited<ReturnType<typeof getSettings>>
+export async function saveSetting(k: string, v: string | null) {
+  await db.query('INSERT INTO wa_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [k, v])
+}
+
+// ---------- Gateway (layanan Baileys di server yang sama) ----------
+export const gatewayConfigured = () => !!process.env.WA_GATEWAY_URL && !!process.env.WA_GATEWAY_SECRET
+export function checkGatewaySecret(request: Request) {
+  const secret = process.env.WA_GATEWAY_SECRET
+  if (!secret || request.headers.get('x-wa-secret') !== secret) fail(401, 'Unauthorized')
+}
+export async function gateway<T = Record<string, unknown>>(path: string, body?: unknown): Promise<T> {
+  if (!gatewayConfigured()) fail(503, 'Gateway WhatsApp belum dikonfigurasi (WA_GATEWAY_URL / WA_GATEWAY_SECRET).')
+  const res = await fetch(`${process.env.WA_GATEWAY_URL!.replace(/\/+$/, '')}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json', 'x-wa-secret': process.env.WA_GATEWAY_SECRET! },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  }).catch(() => fail(502, 'Gateway WhatsApp tidak bisa dihubungi. Pastikan layanan wa-gateway berjalan.'))
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string }
+  if (!res.ok) fail(502, json.error || `Gateway WhatsApp error (${res.status}).`)
+  return json
+}
+
+// ---------- Kontak & pesan ----------
+const preview = (t: string | null, media: boolean) => (t?.trim() ? t.trim().slice(0, 250) : media ? '[gambar]' : '')
+
+// Cocokkan nomor ke customer (Accurate) / prospek SIMPAP
+async function matchPhone(phone: string | null) {
+  if (!phone) return { customer_id: null, prospect_id: null }
+  const tail = phone.slice(-9)
+  const [[c]] = await db.query<Row[]>(
+    `SELECT id FROM customers WHERE REGEXP_REPLACE(COALESCE(mobile_phone, ''), '[^0-9]', '') LIKE ? OR REGEXP_REPLACE(COALESCE(work_phone, ''), '[^0-9]', '') LIKE ? LIMIT 1`,
+    [`%${tail}`, `%${tail}`],
+  )
+  const [[p]] = await db.query<Row[]>(`SELECT id, customer_id FROM prospects WHERE REGEXP_REPLACE(COALESCE(telepon, ''), '[^0-9]', '') LIKE ? ORDER BY id DESC LIMIT 1`, [`%${tail}`])
+  return { customer_id: c ? Number(c.id) : p?.customer_id ? Number(p.customer_id) : null, prospect_id: p ? Number(p.id) : null }
+}
+
+export async function upsertContact(jid: string, phone: string | null, pushName: string | null) {
+  const [[cur]] = await db.query<Row[]>('SELECT * FROM wa_contacts WHERE jid = ?', [jid])
+  if (cur) {
+    const patch: Record<string, unknown> = {}
+    if (pushName && pushName !== cur.push_name) patch.push_name = pushName.slice(0, 150)
+    if (phone && !cur.phone) {
+      patch.phone = phone
+      const m = await matchPhone(phone)
+      if (!cur.customer_id && m.customer_id) patch.customer_id = m.customer_id
+      if (!cur.prospect_id && m.prospect_id) patch.prospect_id = m.prospect_id
+    }
+    if (Object.keys(patch).length) await db.query('UPDATE wa_contacts SET ? WHERE id = ?', [patch, cur.id])
+    return Number(cur.id)
+  }
+  const m = await matchPhone(phone)
+  const [res] = await db.query<ResultSetHeader>('INSERT INTO wa_contacts SET ?', [{ jid, phone, push_name: pushName?.slice(0, 150) ?? null, ...m }])
+  return res.insertId
+}
+
+export async function loadContact(id: number) {
+  const [[c]] = await db.query<Row[]>(
+    `SELECT w.*, c.name AS customer_name, c.customer_no, p.nama_usaha AS prospect_name, p.status AS prospect_status, l.nama AS link_nama
+     FROM wa_contacts w LEFT JOIN customers c ON c.id = w.customer_id LEFT JOIN prospects p ON p.id = w.prospect_id LEFT JOIN wa_links l ON l.id = w.link_id
+     WHERE w.id = ?`, [id],
+  )
+  if (!c) fail(404, 'Kontak tidak ditemukan.')
+  return c!
+}
+export const contactName = (c: Row) => String(c.nama || c.customer_name || c.prospect_name || c.push_name || c.phone || c.jid)
+
+// Kode link pelacak di pesan pertama: "... [#AB12CD]" -> atribusi UTM ke kontak (hanya sekali)
+async function attributeUtm(contactId: number, text: string) {
+  const m = text.match(/#([A-Z0-9]{5,10})\b/)
+  if (!m) return
+  const [[l]] = await db.query<Row[]>('SELECT * FROM wa_links WHERE code = ?', [m[1]])
+  if (!l) return
+  await db.query(
+    'UPDATE wa_contacts SET link_id = ?, utm_source = ?, utm_medium = ?, utm_campaign = ?, utm_content = ?, utm_term = ? WHERE id = ? AND link_id IS NULL',
+    [l.id, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_content, l.utm_term, contactId],
+  )
+}
+
+export type InboundPayload = {
+  id: string; jid: string; phone?: string | null; pushName?: string | null; fromMe?: boolean; text?: string | null
+  timestamp?: number; image?: { mime: string; base64: string } | null
+}
+
+// Simpan pesan masuk (atau pesan yang dikirim langsung dari HP: fromMe). Mengembalikan id pesan bila baru.
+export async function saveInbound(p: InboundPayload) {
+  const jid = String(p.jid ?? '').slice(0, 80)
+  if (!jid || !p.id) fail(400, 'Pesan tidak valid.')
+  const phone = normalizePhone(p.phone ?? '') || null
+  const contactId = await upsertContact(jid, phone, p.pushName ?? null)
+  const text = typeof p.text === 'string' ? p.text.slice(0, 10000) : null
+  let media: Buffer | null = null
+  if (p.image?.base64) {
+    media = Buffer.from(p.image.base64, 'base64')
+    if (media.length > 5 * 1024 * 1024) media = null
+  }
+  const [res] = await db.query<ResultSetHeader>(
+    'INSERT IGNORE INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [contactId, String(p.id).slice(0, 100), p.fromMe ? 'out' : 'in', p.fromMe ? 'hp' : 'customer', text, media ? p.image!.mime.slice(0, 80) : null, media],
+  )
+  if (!res.affectedRows) return null // duplikat (dikirim ulang gateway)
+  const pv = preview(text, !!media)
+  if (p.fromMe) {
+    await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [pv, contactId])
+  } else {
+    await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_in_at = NOW(), last_preview = ?, unread = unread + 1 WHERE id = ?', [pv, contactId])
+    if (text) {
+      await attributeUtm(contactId, text)
+      if (/^\s*(stop|berhenti|unsubscribe)\s*$/i.test(text)) await db.query('UPDATE wa_contacts SET opt_out = 1 WHERE id = ?', [contactId])
+    }
+  }
+  return { contactId, messageId: res.insertId, fromMe: !!p.fromMe }
+}
+
+// Kirim pesan ke kontak lewat gateway dan catat di riwayat
+export async function sendToContact(contactId: number, text: string, sumber: 'ai' | 'manual' | 'broadcast', userId: number | null, image?: { mime: string; base64: string } | null) {
+  const c = await loadContact(contactId)
+  let waId: string | null = null
+  let error: string | null = null
+  try {
+    const r = await gateway<{ id?: string }>('/send', { jid: c.jid, text, image: image ?? undefined })
+    waId = r.id ?? null
+  } catch (e) {
+    error = (e as Error).message.slice(0, 255)
+  }
+  await db.query(
+    'INSERT INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, status, error, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [contactId, waId, 'out', sumber, text, image ? image.mime : null, error ? 'gagal' : 'terkirim', error, userId],
+  )
+  await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [preview(text, !!image), contactId])
+  if (error) fail(502, error)
+  return waId
+}
+
+// ---------- Konteks Accurate (hanya baca dari tabel sinkron) ----------
+async function accurateContext(customerId: number | null) {
+  if (!customerId) return null
+  const [[c]] = await db.query<Row[]>('SELECT id, name, customer_no, accurate_id FROM customers WHERE id = ?', [customerId])
+  if (!c) return null
+  const [orders] = await db.query<Row[]>(
+    `SELECT so.number, DATE_FORMAT(so.trans_date, '%Y-%m-%d') AS tanggal, so.status,
+       (SELECT GROUP_CONCAT(CONCAT(i.item_name, ' ', COALESCE(i.quantity, ''), ' ', COALESCE(i.unit, '')) SEPARATOR '; ') FROM accurate_sales_order_items i WHERE i.so_accurate_id = so.accurate_id) AS barang
+     FROM accurate_sales_orders so WHERE so.customer_accurate_id = ? ORDER BY so.trans_date DESC LIMIT 5`, [c.accurate_id],
+  )
+  const [invoices] = await db.query<Row[]>(
+    `SELECT number, DATE_FORMAT(trans_date, '%Y-%m-%d') AS tanggal, DATE_FORMAT(due_date, '%Y-%m-%d') AS jatuh_tempo, total_amount, owing
+     FROM accurate_sales_invoices WHERE customer_accurate_id = ? AND COALESCE(owing, 0) > 0 ORDER BY trans_date DESC LIMIT 10`, [c.accurate_id],
+  )
+  return {
+    customer: { nama: String(c.name), no: c.customer_no ?? null },
+    sales_order_terakhir: orders.map((o) => ({ nomor: o.number, tanggal: o.tanggal, status: o.status, barang: o.barang })),
+    faktur_belum_lunas: invoices.map((i) => ({ nomor: i.number, tanggal: i.tanggal, jatuh_tempo: i.jatuh_tempo, total: Number(i.total_amount), sisa: Number(i.owing) })),
+  }
+}
+
+// Faktur belum lunas yang sisanya sama dengan nominal transfer (toleransi Rp 1)
+async function matchInvoice(nominal: number | null, customerId: number | null) {
+  if (!nominal) return null
+  const [rows] = await db.query<Row[]>(
+    `SELECT f.number, f.owing, c.id AS customer_id FROM accurate_sales_invoices f LEFT JOIN customers c ON c.accurate_id = f.customer_accurate_id
+     WHERE COALESCE(f.owing, 0) > 0 AND ABS(f.owing - ?) <= 1 ${customerId ? 'ORDER BY (c.id = ?) DESC,' : 'ORDER BY'} f.trans_date DESC LIMIT 1`,
+    customerId ? [nominal, customerId] : [nominal],
+  )
+  return rows[0] ? { number: String(rows[0].number), owing: Number(rows[0].owing), customer_id: rows[0].customer_id ? Number(rows[0].customer_id) : null } : null
+}
+
+// ---------- Gemini ----------
+type AiResult = {
+  label: WaLabel
+  nama?: string | null; perusahaan?: string | null
+  janji_temu?: { tanggal_jam?: string | null; jenis?: 'visit' | 'janji_temu' | 'online' | null; keperluan?: string | null; alamat?: string | null } | null
+  komplain?: { judul?: string | null; deskripsi?: string | null; kategori?: string | null; prioritas?: string | null; referensi?: string | null; produk?: string | null } | null
+  order?: { nomor?: string | null; pertanyaan?: string | null } | null
+  pembayaran?: { nominal?: number | null; tanggal?: string | null; bank?: string | null; referensi?: string | null; pengirim?: string | null } | null
+  balasan?: string | null
+  perlu_manusia?: boolean
+}
+
+const SYSTEM = (s: WaSettings, now: string) => `Anda adalah agent WhatsApp PT Pandawa Amerta Packindo (produsen kemasan plastik fleksibel: kantong HD/PP/PE, roll, hanger, cetak logo).
+Waktu sekarang (WIB): ${now}.
+Tugas: baca chat terakhir customer (dan gambar bila ada), lalu kembalikan JSON sesuai skema.
+Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO / pengiriman), komplain, janji_temu (minta ketemu / kunjungan / meeting), pembayaran (konfirmasi bayar / kirim bukti transfer BCA atau QRIS), lainnya.
+- janji_temu: isi tanggal_jam ISO "YYYY-MM-DDTHH:mm" bila customer menyebut waktu (hitung dari waktu sekarang untuk "besok", "Senin depan"); jenis: visit (kunjungan ke lokasi customer), janji_temu (datang ke kantor PAP), online.
+- komplain: kategori salah satu kualitas, ukuran, cetak, kemasan, pengiriman, kurang_kirim, salah_kirim, administrasi, pelayanan, lainnya; prioritas rendah/normal/tinggi/kritis.
+- pembayaran: bila ada gambar bukti transfer / struk QRIS, baca nominal (angka rupiah tanpa titik), tanggal (YYYY-MM-DD), bank, nomor referensi, nama pengirim. Jangan mengarang; null bila tidak terbaca.
+- status_order: jawab HANYA dari data Accurate yang diberikan (SO & faktur). Bila tidak ada datanya, katakan akan dicek tim.
+- balasan: jawaban singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
+- Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
+- perlu_manusia: true bila pertanyaan di luar data (harga, nego, hal sensitif) atau customer marah.
+${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}${s.info_pembayaran ? `Info pembayaran (rekening / QRIS): ${s.info_pembayaran}\n` : ''}`
+
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    label: { type: 'STRING', enum: Object.keys(WA_LABELS) },
+    nama: { type: 'STRING', nullable: true }, perusahaan: { type: 'STRING', nullable: true },
+    janji_temu: { type: 'OBJECT', nullable: true, properties: { tanggal_jam: { type: 'STRING', nullable: true }, jenis: { type: 'STRING', nullable: true, enum: ['visit', 'janji_temu', 'online'] }, keperluan: { type: 'STRING', nullable: true }, alamat: { type: 'STRING', nullable: true } } },
+    komplain: { type: 'OBJECT', nullable: true, properties: { judul: { type: 'STRING', nullable: true }, deskripsi: { type: 'STRING', nullable: true }, kategori: { type: 'STRING', nullable: true }, prioritas: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, produk: { type: 'STRING', nullable: true } } },
+    order: { type: 'OBJECT', nullable: true, properties: { nomor: { type: 'STRING', nullable: true }, pertanyaan: { type: 'STRING', nullable: true } } },
+    pembayaran: { type: 'OBJECT', nullable: true, properties: { nominal: { type: 'NUMBER', nullable: true }, tanggal: { type: 'STRING', nullable: true }, bank: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, pengirim: { type: 'STRING', nullable: true } } },
+    balasan: { type: 'STRING', nullable: true },
+    perlu_manusia: { type: 'BOOLEAN' },
+  },
+  required: ['label', 'perlu_manusia'],
+}
+
+async function askGemini(system: string, parts: Record<string, unknown>[]): Promise<AiResult | null> {
+  const key = process.env.GEMINI_API_KEY
+  if (!key) return null
+  const models = [process.env.GEMINI_MODEL || 'gemini-3.5-flash', process.env.GEMINI_FALLBACK_MODEL || 'gemini-3-flash-preview']
+  for (const model of [...new Set(models)]) {
+    // aislop-ignore-next-line hardcoded-url -- endpoint resmi Gemini (sama dengan PAP AI)
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 },
+      }),
+      signal: AbortSignal.timeout(40_000),
+    }).catch(() => null)
+    if (!res?.ok) { console.error('[wa-agent] Gemini', model, res?.status); continue }
+    const json = (await res.json().catch(() => ({}))) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
+    const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
+    try {
+      const out = JSON.parse(text) as AiResult
+      if (!isLabel(out.label)) out.label = 'lainnya'
+      return out
+    } catch {
+      console.error('[wa-agent] JSON AI tidak valid')
+    }
+  }
+  return null
+}
+
+const nowWib = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')
+
+async function nextTicketNumber() {
+  const prefix = `WA-${new Date(Date.now() + 7 * 3600e3).getUTCFullYear()}-`
+  const [[r]] = await db.query<Row[]>('SELECT MAX(CAST(SUBSTRING(nomor, ?) AS UNSIGNED)) AS n FROM wa_tickets WHERE nomor LIKE ?', [prefix.length + 1, `${prefix}%`])
+  return `${prefix}${String((Number(r?.n) || 0) + 1).padStart(4, '0')}`
+}
+
+async function itUsers() {
+  const [rows] = await db.query<Row[]>("SELECT u.id FROM users u JOIN divisions d ON d.id = u.division_id WHERE u.is_active = 1 AND d.code = ?", [IT_DIVISION])
+  return rows.map((r) => Number(r.id))
+}
+async function notifyUsers(users: (number | null)[], title: string, body: string, refKey: string, target?: { page: string; pageId?: number }) {
+  const ids = [...new Set(users.filter((x): x is number => !!x))]
+  if (!ids.length) return
+  await pushToUsers(await notify(ids, { type: 'wa_agent', title, body, page: target?.page ?? WA_PAGE, pageId: target?.pageId, refKey }))
+}
+
+const KATEGORI = ['kualitas', 'ukuran', 'cetak', 'kemasan', 'pengiriman', 'kurang_kirim', 'salah_kirim', 'administrasi', 'pelayanan', 'lainnya']
+const PRIORITAS = ['rendah', 'normal', 'tinggi', 'kritis']
+
+// Prospek baru dari chat (bila nomor belum dikenal) supaya janji temu masuk CRM
+async function ensureProspect(c: Row, ai: AiResult, salesId: number) {
+  if (c.prospect_id) return Number(c.prospect_id)
+  const nama = (ai.perusahaan || ai.nama || c.push_name || c.phone || 'Kontak WhatsApp') as string
+  const [res] = await db.query<ResultSetHeader>('INSERT INTO prospects SET ?', [{
+    nama_usaha: nama.slice(0, 200), kontak_nama: (ai.nama || c.push_name || null)?.slice(0, 150) ?? null, telepon: c.phone ?? null,
+    sumber: (c.utm_source as string | null) ? `WhatsApp (${String(c.utm_source).slice(0, 40)})` : 'WhatsApp', status: 'janji_temu',
+    assigned_to: salesId, customer_id: c.customer_id ?? null, created_by: salesId,
+    catatan: `Dibuat otomatis oleh AI Agent WhatsApp${c.utm_campaign ? ` · kampanye ${c.utm_campaign}` : ''}.`,
+  }])
+  await db.query('UPDATE wa_contacts SET prospect_id = ? WHERE id = ?', [res.insertId, c.id])
+  return res.insertId
+}
+
+// Proses pesan masuk dengan AI: label, tiket / janji temu / komplain / pembayaran, balasan otomatis (bila aktif)
+export async function processInbound(contactId: number, messageId: number) {
+  const settings = await getSettings()
+  const c = await loadContact(contactId)
+  const [[m]] = await db.query<Row[]>('SELECT id, teks, media_mime, media FROM wa_messages WHERE id = ?', [messageId])
+  if (!m) return
+  const [history] = await db.query<Row[]>(
+    "SELECT arah, teks, media_mime, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS t FROM wa_messages WHERE contact_id = ? AND id < ? ORDER BY id DESC LIMIT 10", [contactId, messageId],
+  )
+  const acc = await accurateContext(c.customer_id ? Number(c.customer_id) : null)
+  const context = {
+    kontak: { nama: contactName(c), nomor: c.phone, customer: c.customer_name ?? null, prospek: c.prospect_name ?? null, sumber_utm: c.utm_source ?? null },
+    data_accurate: acc,
+    riwayat: history.reverse().map((h) => `${h.t} ${h.arah === 'in' ? 'Customer' : 'PAP'}: ${h.teks ?? (h.media_mime ? '[gambar]' : '')}`),
+  }
+  const parts: Record<string, unknown>[] = [{ text: `Konteks: ${JSON.stringify(context)}\n\nPesan terbaru customer: ${m.teks ?? '(tanpa teks)'}` }]
+  if (m.media && String(m.media_mime ?? '').startsWith('image/')) parts.push({ inlineData: { mimeType: m.media_mime, data: Buffer.from(m.media as Buffer).toString('base64') } })
+  const ai = await askGemini(SYSTEM(settings, nowWib()), parts)
+  if (!ai) return
+
+  await db.query('UPDATE wa_messages SET label = ?, ai_json = ? WHERE id = ?', [ai.label, JSON.stringify(ai).slice(0, 60000), messageId])
+  // Label kontak mengikuti pesan masuk terbaru (pesan lama yang selesai diproses belakangan tidak menimpa)
+  await db.query("UPDATE wa_contacts SET label = IF(EXISTS (SELECT 1 FROM wa_messages x WHERE x.contact_id = ? AND x.arah = 'in' AND x.id > ?), label, ?), nama = COALESCE(nama, ?) WHERE id = ?", [contactId, messageId, ai.label, ai.nama?.slice(0, 150) || null, contactId])
+  const who = contactName(c)
+  const it = await itUsers()
+
+  if (ai.label === 'janji_temu') {
+    const j = ai.janji_temu ?? {}
+    const jadwal = j.tanggal_jam && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(j.tanggal_jam) ? j.tanggal_jam.slice(0, 16).replace('T', ' ') + ':00' : null
+    const salesId = (c.prospect_id ? await prospectSales(Number(c.prospect_id)) : null) ?? settings.default_sales_id
+    let visitId: number | null = null
+    if (jadwal && salesId) {
+      const prospectId = await ensureProspect(c, ai, salesId)
+      const [v] = await db.query<ResultSetHeader>('INSERT INTO visits SET ?', [{
+        prospect_id: prospectId, customer_id: c.customer_id ?? null, sales_id: salesId, jenis: j.jenis ?? 'janji_temu', jadwal,
+        tujuan: (j.keperluan || 'Janji temu dari WhatsApp').slice(0, 500), alamat: j.alamat?.slice(0, 500) ?? null, created_by: salesId,
+      }])
+      visitId = v.insertId
+      await notifyUsers([salesId], 'Janji temu baru dari WhatsApp', `${who} · ${jadwal.slice(0, 16)}`, `wa:visit:${visitId}`, { page: 'Jadwal Visit', pageId: visitId })
+    }
+    const nomor = await nextTicketNumber()
+    await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'janji_temu', judul: `Janji temu: ${who}`.slice(0, 200), detail: j.keperluan ?? null, jadwal, visit_id: visitId, assigned_to: salesId ?? null, status: visitId ? 'diproses' : 'baru' }])
+    if (!visitId) await notifyUsers(it, 'Janji temu WhatsApp perlu dijadwalkan', `${who}${jadwal ? '' : ' · waktu belum jelas'}${salesId ? '' : ' · sales default belum diatur'}`, `wa:tk:${nomor}`)
+  } else if (ai.label === 'komplain') {
+    const k = ai.komplain ?? {}
+    const nomorKc = await nextComplaintNumber()
+    const tanggal = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
+    const [kc] = await db.query<ResultSetHeader>('INSERT INTO customer_complaints SET ?', [{
+      nomor: nomorKc, tanggal, customer_id: c.customer_id ?? null, customer_nama: String(c.customer_name || ai.perusahaan || who).slice(0, 255),
+      kontak: `${who}${c.phone ? ` · ${c.phone}` : ''}`.slice(0, 150), channel: 'whatsapp', judul: (k.judul || 'Komplain dari WhatsApp').slice(0, 200),
+      kategori: KATEGORI.includes(String(k.kategori)) ? k.kategori : 'lainnya', prioritas: PRIORITAS.includes(String(k.prioritas)) ? k.prioritas : 'normal',
+      deskripsi: (k.deskripsi || m.teks || '-').slice(0, 5000), produk: k.produk?.slice(0, 255) ?? null, referensi: k.referensi?.slice(0, 150) ?? null,
+    }])
+    const nomor = await nextTicketNumber()
+    await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'komplain', judul: (k.judul || `Komplain ${who}`).slice(0, 200), detail: k.deskripsi ?? null, complaint_id: kc.insertId, status: 'diproses' }])
+    const [mgr] = await db.query<Row[]>("SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id JOIN divisions d ON d.id = u.division_id WHERE u.is_active = 1 AND (d.code = 'general_manager' OR (r.code = 'lead' AND d.code LIKE 'marketing%'))")
+    await notifyUsers([...mgr.map((r) => Number(r.id)), ...it], 'Kendala customer baru dari WhatsApp', `${nomorKc} · ${who} · ${k.judul ?? ''}`, `wa:kc:${kc.insertId}`, { page: 'Kendala Customer', pageId: kc.insertId })
+  } else if (ai.label === 'status_order') {
+    const nomor = await nextTicketNumber()
+    await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'order', judul: `Tanya order${ai.order?.nomor ? ` ${ai.order.nomor}` : ''}: ${who}`.slice(0, 200), detail: ai.order?.pertanyaan ?? m.teks ?? null, status: ai.perlu_manusia ? 'baru' : 'selesai' }])
+  } else if (ai.label === 'pembayaran') {
+    const b = ai.pembayaran ?? {}
+    const nominal = typeof b.nominal === 'number' && b.nominal > 0 ? b.nominal : null
+    const match = await matchInvoice(nominal, c.customer_id ? Number(c.customer_id) : null)
+    const [pay] = await db.query<ResultSetHeader>('INSERT INTO wa_payments SET ?', [{
+      contact_id: contactId, message_id: messageId, nominal, tanggal: b.tanggal && /^\d{4}-\d{2}-\d{2}$/.test(b.tanggal) ? b.tanggal : null,
+      bank: b.bank?.slice(0, 80) ?? null, referensi: b.referensi?.slice(0, 120) ?? null, pengirim: b.pengirim?.slice(0, 150) ?? null,
+      customer_id: match?.customer_id ?? c.customer_id ?? null, faktur_number: match?.number ?? null, faktur_owing: match?.owing ?? null,
+    }])
+    const nomor = await nextTicketNumber()
+    await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'pembayaran', judul: `Konfirmasi bayar ${who}${nominal ? ` Rp ${nominal.toLocaleString('id-ID')}` : ''}`.slice(0, 200), detail: match ? `Cocok dengan faktur ${match.number}` : 'Belum cocok dengan faktur', status: 'baru' }])
+    const [acct] = await db.query<Row[]>("SELECT u.id FROM users u JOIN divisions d ON d.id = u.division_id WHERE u.is_active = 1 AND d.code = 'accounting'")
+    await notifyUsers([...it, ...acct.map((r) => Number(r.id))], 'Bukti pembayaran WhatsApp perlu diverifikasi', `${who}${nominal ? ` · Rp ${nominal.toLocaleString('id-ID')}` : ''}${match ? ` · ${match.number}` : ''}`, `wa:pay:${pay.insertId}`)
+  }
+
+  // Balasan otomatis: hanya bila diaktifkan, AI tidak dijeda untuk kontak ini, dan tidak perlu manusia
+  if (ai.perlu_manusia) await notifyUsers(it, 'Chat WhatsApp perlu dibalas tim', `${who}: ${String(m.teks ?? '[gambar]').slice(0, 120)}`, `wa:human:${messageId}`)
+  if (settings.auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim() && !ai.perlu_manusia) {
+    await sendToContact(contactId, ai.balasan.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
+  }
+}
+
+async function prospectSales(prospectId: number) {
+  const [[p]] = await db.query<Row[]>('SELECT assigned_to, maintenance_to FROM prospects WHERE id = ?', [prospectId])
+  return p ? Number(p.maintenance_to || p.assigned_to) || null : null
+}
+
+// ---------- Link UTM ----------
+export const newLinkCode = () => randomBytes(5).toString('hex').toUpperCase().slice(0, 7)
+export async function waNumber() {
+  try {
+    const s = await gateway<{ me?: { phone?: string | null } | null }>('/status')
+    return s.me?.phone ?? null
+  } catch {
+    return null
+  }
+}
+
+// ---------- Broadcast: antrian diambil gateway satu per satu (gateway yang mengatur jeda) ----------
+export async function nextBroadcastItem() {
+  const [[r]] = await db.query<Row[]>(
+    `SELECT r.id, r.broadcast_id, r.contact_id, b.pesan, w.jid, w.nama, w.push_name, w.opt_out
+     FROM wa_broadcast_recipients r JOIN wa_broadcasts b ON b.id = r.broadcast_id JOIN wa_contacts w ON w.id = r.contact_id
+     WHERE r.status = 'antri' AND b.status = 'berjalan' ORDER BY r.broadcast_id, r.id LIMIT 1`,
+  )
+  if (!r) {
+    await db.query("UPDATE wa_broadcasts b SET status = 'selesai', finished_at = NOW() WHERE status = 'berjalan' AND NOT EXISTS (SELECT 1 FROM wa_broadcast_recipients r WHERE r.broadcast_id = b.id AND r.status = 'antri')")
+    return null
+  }
+  if (r.opt_out) {
+    await db.query("UPDATE wa_broadcast_recipients SET status = 'lewat', error = 'opt-out' WHERE id = ?", [r.id])
+    return nextBroadcastItem()
+  }
+  const nama = String(r.nama || r.push_name || '').trim()
+  // {nama} diganti nama kontak; tiap pesan diberi cara berhenti
+  const text = `${String(r.pesan).replace(/\{nama\}/gi, nama || 'Bapak/Ibu')}\n\n_Balas STOP bila tidak ingin menerima info ini._`
+  return { id: Number(r.id), broadcast_id: Number(r.broadcast_id), contact_id: Number(r.contact_id), jid: String(r.jid), text }
+}
+
+export async function broadcastResult(recipientId: number, ok: boolean, waId: string | null, error: string | null) {
+  const [[r]] = await db.query<Row[]>('SELECT broadcast_id, contact_id FROM wa_broadcast_recipients WHERE id = ?', [recipientId])
+  if (!r) return
+  await db.query('UPDATE wa_broadcast_recipients SET status = ?, error = ?, sent_at = NOW() WHERE id = ?', [ok ? 'terkirim' : 'gagal', error?.slice(0, 255) ?? null, recipientId])
+  await db.query(`UPDATE wa_broadcasts SET ${ok ? 'terkirim = terkirim + 1' : 'gagal = gagal + 1'} WHERE id = ?`, [r.broadcast_id])
+  if (ok) {
+    const [[b]] = await db.query<Row[]>('SELECT pesan FROM wa_broadcasts WHERE id = ?', [r.broadcast_id])
+    await db.query("INSERT IGNORE INTO wa_messages (contact_id, wa_id, arah, sumber, teks, status) VALUES (?, ?, 'out', 'broadcast', ?, 'terkirim')", [r.contact_id, waId, b?.pesan ?? null])
+    await db.query('UPDATE wa_contacts SET last_message_at = NOW() WHERE id = ?', [r.contact_id])
+  }
+}
