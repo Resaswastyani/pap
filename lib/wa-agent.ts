@@ -332,7 +332,7 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - balasan: jawaban singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
-- perlu_manusia: true bila pertanyaan di luar data (harga, nego, hal sensitif) atau customer marah.
+- perlu_manusia: true bila pertanyaan di luar data (harga, spesifikasi / ukuran khusus, stok, nego, hal sensitif) atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.`
 
 const SCHEMA = {
@@ -493,11 +493,25 @@ export async function processInbound(contactId: number, messageId: number) {
     await notifyUsers([...it, ...acct.map((r) => Number(r.id))], 'Bukti pembayaran WhatsApp perlu diverifikasi', `${who}${nominal ? ` · Rp ${nominal.toLocaleString('id-ID')}` : ''}${match ? ` · ${match.number}` : ''}`, `wa:pay:${pay.insertId}`)
   }
 
-  // Balasan otomatis: hanya bila diaktifkan, AI tidak dijeda untuk kontak ini, dan tidak perlu manusia
   if (ai.perlu_manusia) await notifyUsers(it, 'Chat WhatsApp perlu dibalas tim', `${who}: ${String(m.teks ?? '[gambar]').slice(0, 120)}`, `wa:human:${messageId}`)
-  if (c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim() && !ai.perlu_manusia) {
-    await sendToContact(contactId, ai.balasan.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
-    if (ai.kirim_rekening) {
+  await autoReply(c, ai, contactId, messageId)
+}
+
+// Balasan otomatis: hanya bila diaktifkan dan AI tidak dijeda untuk kontak ini.
+// Perlu manusia (harga, spesifikasi khusus, nego, marah): tim diberi notifikasi; AI hanya mengirim balasan penahan
+// ("akan dibantu tim") dan tidak mengulanginya bila pesan sebelumnya (10 menit terakhir) juga sudah perlu manusia.
+async function autoReply(c: Row, ai: AiResult, contactId: number, messageId: number) {
+  let reply = !!(c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim())
+  if (reply && ai.perlu_manusia) {
+    const [[recent]] = await db.query<Row[]>(
+      "SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'in' AND id < ? AND created_at > NOW() - INTERVAL 10 MINUTE AND JSON_VALUE(ai_json, '$.perlu_manusia') IN ('true', '1') LIMIT 1",
+      [contactId, messageId],
+    )
+    reply = !recent
+  }
+  if (reply) {
+    await sendToContact(contactId, ai.balasan!.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
+    if (ai.kirim_rekening && !ai.perlu_manusia) {
       const jenis = await rekeningFor(c.customer_id ? Number(c.customer_id) : null)
       await sendRekening(contactId, jenis, 'ai', null).catch((e) => console.error('[wa-agent] rekening', (e as Error).message))
     }
