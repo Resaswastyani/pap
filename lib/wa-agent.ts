@@ -334,6 +334,7 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
 - perlu_manusia: true HANYA bila customer minta harga / penawaran harga, nego, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
+- Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.`
 
 const SCHEMA = {
@@ -498,22 +499,11 @@ export async function processInbound(contactId: number, messageId: number) {
   await autoReply(c, ai, contactId)
 }
 
-// Balasan otomatis: hanya bila diaktifkan dan AI tidak dijeda untuk kontak ini.
-// Perlu manusia (harga, spesifikasi khusus, nego, marah): tim diberi notifikasi; AI hanya mengirim balasan penahan
-// ("akan dibantu tim") dan tidak mengulanginya bila pesan sebelumnya (10 menit terakhir) juga sudah perlu manusia.
+// Balasan otomatis: setiap pesan customer dibalas bila diaktifkan untuk nomornya dan AI tidak dijeda untuk kontak ini.
+// Perlu manusia (harga, nego, kepastian stok / kirim, marah): tim diberi notifikasi; AI mengirim balasan penahan
+// yang menyesuaikan percakapan ("akan dibantu tim", tanpa janji harga). Tim bisa menekan Jeda AI untuk mengambil alih.
 async function autoReply(c: Row, ai: AiResult, contactId: number) {
-  let reply = !!(c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim())
-  if (reply && ai.perlu_manusia) {
-    // Balasan AI TERAKHIR (10 menit terakhir) adalah balasan penahan: jangan kirim penahan lagi
-    const [[last]] = await db.query<Row[]>(
-      `SELECT (SELECT JSON_VALUE(i.ai_json, '$.perlu_manusia') FROM wa_messages i WHERE i.contact_id = o.contact_id AND i.arah = 'in' AND i.id < o.id ORDER BY i.id DESC LIMIT 1) AS pm
-       FROM wa_messages o WHERE o.contact_id = ? AND o.arah = 'out' AND o.sumber = 'ai' AND o.status = 'terkirim' AND o.created_at > NOW() - INTERVAL 10 MINUTE
-       ORDER BY o.id DESC LIMIT 1`,
-      [contactId],
-    )
-    reply = !(last && ['true', '1'].includes(String(last.pm)))
-  }
-  if (reply) {
+  if (c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim()) {
     await sendToContact(contactId, ai.balasan!.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
     if (ai.kirim_rekening && !ai.perlu_manusia) {
       const jenis = await rekeningFor(c.customer_id ? Number(c.customer_id) : null)
