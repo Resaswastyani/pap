@@ -3819,6 +3819,7 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-pad { padding:0 20px; }
 .pap-wa-qr { width:260px; height:260px; background:#fff; padding:8px; border-radius:12px; border:1px solid var(--pap-border); }
 .pap-wa-form { display:flex; flex-direction:column; gap:12px; padding:0 20px 20px; }
+.pap-wa-form > .pap-inline-actions { padding-right:64px; } /* tidak tertutup tombol AI melayang */
 @media (max-width: 900px) {
   .pap-wa-inbox { grid-template-columns:1fr; }
   .pap-wa-list, .pap-wa-chatbox { max-height:none; height:auto; }

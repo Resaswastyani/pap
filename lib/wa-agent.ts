@@ -39,6 +39,11 @@ export type WaLabel = keyof typeof WA_LABELS
 const isLabel = (v: unknown): v is WaLabel => typeof v === 'string' && v in WA_LABELS
 
 // ---------- Pengaturan ----------
+// Batas ukuran produksi standar PAP (bisa diubah di Koneksi & pengaturan). Tebal "08" = 0,08 mm (80 mikron).
+export const BATAS_UKURAN_DEFAULT = `HD: lebar 10 - 70 cm, tebal 0,03 - 0,08 mm (03 - 08)
+PE: lebar 10 - 45 cm, tebal 0,03 - 0,08 mm (03 - 08); lebar sampai 60 cm bisa tetapi harus ganti dies
+PP: lebar 10 - 60 cm, tebal 0,02 - 0,07 mm (02 - 07)
+Di luar batas ini (custom lain) perlu trial dulu.`
 export async function getSettings() {
   const [rows] = await db.query<Row[]>('SELECT k, v FROM wa_settings')
   const m = new Map(rows.map((r) => [String(r.k), r.v === null ? '' : String(r.v)]))
@@ -48,6 +53,7 @@ export async function getSettings() {
     bayar_ppn: m.get('bayar_ppn') ?? '',
     bayar_nonppn: m.get('bayar_nonppn') ?? m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
+    batas_ukuran: m.get('batas_ukuran') || BATAS_UKURAN_DEFAULT,
     broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
     nomor_uji: m.get('nomor_uji') ?? '', // nomor terakhir untuk "Kirim uji" broadcast
   }
@@ -399,7 +405,14 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - HARGA dari penawaran_harga (menu Quotation PAP untuk customer ini): bila customer menanyakan harga produk yang ADA di penawaran itu (jenis / ukuran / tebal cocok), jawab dengan harga satuan dari penawaran + keterangan PPN + nomor penawaran, mis. "Untuk PP Kantong uk. 30 x 40 x 06 sesuai penawaran QT-2611-0011 harganya Rp 32.000 / kg belum termasuk PPN 11% ya Bu". Bila penawaran sudah lewat masa berlaku, sebutkan harga itu sebagai harga penawaran sebelumnya dan bilang akan dikonfirmasi ulang ke tim. Ini BUKAN perlu_manusia. Jangan memberi harga untuk produk / ukuran yang tidak ada di penawaran, jangan menghitung harga sendiri, jangan menyebut HPP.
 - perlu_manusia: true HANYA bila customer minta harga yang tidak ada di penawaran_harga, minta penawaran baru, nego / diskon, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
-${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.`
+${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.
+
+BATAS UKURAN PRODUKSI PAP (lebar & ketebalan yang bisa dibuat):
+${s.batas_ukuran}
+- Penulisan tebal: "03" / "0.03 mm" / "0,03" / "30 mikron" = 0,03 mm; "08" = 0,08 mm. Ukuran ditulis lebar x panjang (x gusset) x tebal; yang dibatasi lebar & tebal.
+- Bila customer menyebut jenis plastik + ukuran: masih dalam batas -> jawab bisa dibuat (custom), lanjut tanyakan detail yang kurang (panjang, qty, cetak/polos). Bila jenis belum disebut, cek apakah cocok untuk HD / PE / PP dan sebutkan pilihannya.
+- Di luar batas (lebih lebar / lebih tebal / lebih tipis / jenis lain): jangan menolak mentah-mentah; bilang ukuran tersebut perlu trial dulu dan akan dicek ke tim produksi, perlu_manusia true.
+- PE lebar 46 - 60 cm: bisa, tetapi perlu ganti dies (bilang akan dikonfirmasi tim), perlu_manusia true.`
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -621,10 +634,13 @@ async function aiUnavailable(c: Row, messageId: number) {
   if (!sent) await sendToContact(Number(c.id), AI_DOWN_REPLY, 'ai', null).catch((e) => console.error('[wa-agent] balas cadangan', (e as Error).message))
 }
 
+// AI menandai perlu tim tetapi lupa menulis balasan: pakai balasan penahan standar agar customer tetap dijawab
+const HOLD_REPLY = 'Baik Kak, untuk hal tersebut kami cek dulu ke tim terkait ya. Mohon ditunggu sebentar, segera kami kabari 🙏🏻'
 async function autoReply(c: Row, ai: AiResult, contactId: number) {
   if (!(await canAutoReply(c))) return
-  if (ai.balasan?.trim()) {
-    await sendToContact(contactId, ai.balasan!.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
+  const reply = ai.balasan?.trim() || (ai.perlu_manusia ? HOLD_REPLY : '')
+  if (reply) {
+    await sendToContact(contactId, reply.slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
     if (ai.kirim_rekening && !ai.perlu_manusia) {
       const jenis = await rekeningFor(c.customer_id ? Number(c.customer_id) : null)
       await sendRekening(contactId, jenis, 'ai', null).catch((e) => console.error('[wa-agent] rekening', (e as Error).message))
