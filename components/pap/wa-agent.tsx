@@ -343,6 +343,7 @@ function Broadcasts({ numbers }: { numbers: WaNum[] }) {
   }, [])
   // aislop-ignore-next-line react/set-state-in-effect -- memuat broadcast & progres pengiriman
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
+  const [uji, setUji] = useState<BcRow | null>(null)
   async function act(b: BcRow, action: 'mulai' | 'jeda' | 'batal') {
     if (action === 'mulai' && !(await confirmDialog({ title: `Kirim broadcast "${b.nama}"?`, message: `${b.total} penerima, dikirim bertahap dengan jeda agar nomor WhatsApp tidak diblokir.`, confirmLabel: 'Mulai kirim' }))) return
     if (action === 'batal' && !(await confirmDialog({ title: `Batalkan broadcast "${b.nama}"?`, message: 'Pesan yang belum terkirim tidak akan dikirim.', confirmLabel: 'Batalkan', tone: 'danger' }))) return
@@ -367,6 +368,7 @@ function Broadcasts({ numbers }: { numbers: WaNum[] }) {
                 <td><span className={`pap-status ${b.status === 'selesai' ? 'success' : b.status === 'berjalan' ? 'info' : b.status === 'dibatalkan' ? 'neutral' : 'warning'}`}>{b.status}</span></td>
                 <td>
                   <div className="pap-inline-actions">
+                    <button type="button" className="pap-btn" onClick={() => setUji(b)} title="Kirim isi broadcast ini ke satu nomor untuk dicek dulu"><Send /> Kirim uji</button>
                     {b.status === 'draft' && <button type="button" className="pap-btn" onClick={() => act(b, 'mulai')}><Play /> Mulai</button>}
                     {b.status === 'berjalan' && <button type="button" className="pap-btn" onClick={() => act(b, 'jeda')}><Pause /> Jeda</button>}
                     {(b.status === 'draft' || b.status === 'berjalan') && <button type="button" className="pap-btn danger" onClick={() => act(b, 'batal')}>Batal</button>}
@@ -378,8 +380,32 @@ function Broadcasts({ numbers }: { numbers: WaNum[] }) {
         </table>
         {items && !items.length && <div className="pap-empty">Belum ada broadcast.</div>}
       </div>
+      {uji && <BroadcastTest b={uji} onClose={() => setUji(null)} />}
       {creating && <BroadcastForm numbers={numbers} onClose={() => setCreating(false)} onDone={() => { setCreating(false); load() }} />}
     </div>
+  )
+}
+
+// Kirim uji: isi broadcast (pesan + lampiran) ke satu nomor lewat nomor pengirimnya
+function BroadcastTest({ b, onClose }: { b: BcRow; onClose: () => void }) {
+  const [phone, setPhone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { api<{ settings: { nomor_uji: string } }>('/api/wa/settings').then((r) => setPhone((p) => p || (r.settings.nomor_uji ? `0${r.settings.nomor_uji.replace(/^62/, '')}` : ''))).catch(() => {}) }, [])
+  async function send(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try { await api(`/api/wa/broadcasts/${b.id}`, { method: 'PATCH', json: { action: 'uji', phone } }); onClose() } catch (err) { setError((err as Error).message); setBusy(false) }
+  }
+  return (
+    <Modal title="Kirim uji broadcast" subtitle={`${b.nama} · dari ${b.number_nama}`} onClose={onClose}
+      footer={<><span className="pap-spacer" /><button type="button" className="pap-btn" onClick={onClose}>Batal</button><button className="pap-primary-button" form="pap-wa-uji" disabled={busy || !phone.trim()}><Send /> {busy ? 'Mengirim...' : 'Kirim uji'}</button></>}>
+      <form id="pap-wa-uji" onSubmit={send}>
+        {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+        <Field label="Nomor WhatsApp tujuan"><input className="pap-input" inputMode="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="mis. 0857xxxxxxxx" /></Field>
+        <p className="pap-muted">Pesan & lampiran dikirim persis seperti ke penerima, hanya ke nomor ini. Tidak memengaruhi status broadcast.</p>
+      </form>
+    </Modal>
   )
 }
 

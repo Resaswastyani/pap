@@ -48,6 +48,7 @@ export async function getSettings() {
     bayar_nonppn: m.get('bayar_nonppn') ?? m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
     broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
+    nomor_uji: m.get('nomor_uji') ?? '', // nomor terakhir untuk "Kirim uji" broadcast
   }
 }
 export type WaSettings = Awaited<ReturnType<typeof getSettings>>
@@ -538,6 +539,20 @@ export async function nextBroadcastItem(numberId: number) {
   // Lampiran tidak ikut di sini; gateway mengambilnya sekali lewat /api/wa/outbox/media/<broadcast_id>
   const media = r.lampiran_mime ? { mime: String(r.lampiran_mime), name: (r.lampiran_nama as string | null) ?? null } : null
   return { id: Number(r.id), broadcast_id: Number(r.broadcast_id), contact_id: Number(r.contact_id), jid: String(r.jid), text, media }
+}
+
+// Kirim uji broadcast ke satu nomor (mis. nomor tim sendiri) lewat nomor pengirim broadcast, sebelum dikirim ke semua penerima
+export async function sendBroadcastTest(broadcastId: number, phone: string, userId: number) {
+  const [[b]] = await db.query<Row[]>('SELECT number_id, pesan, lampiran, lampiran_nama, lampiran_mime FROM wa_broadcasts WHERE id = ?', [broadcastId])
+  if (!b) fail(404, 'Broadcast tidak ditemukan.')
+  const contactId = await upsertContact(Number(b!.number_id), `${phone}@s.whatsapp.net`, phone, null)
+  const c = await loadContact(contactId)
+  const nama = String(c.nama || c.customer_name || c.prospect_name || c.push_name || '').trim()
+  const body = String(b!.pesan ?? '').replace(/\{nama\}/gi, nama || 'Bapak/Ibu').trim()
+  const text = `${body ? `${body}\n\n` : ''}_Balas STOP bila tidak ingin menerima info ini._`
+  const media = b!.lampiran ? { mime: String(b!.lampiran_mime), name: (b!.lampiran_nama as string | null) ?? null, base64: Buffer.from(b!.lampiran as Buffer).toString('base64') } : null
+  await saveSetting('nomor_uji', phone)
+  await sendToContact(contactId, text, 'manual', userId, media)
 }
 
 export async function broadcastResult(recipientId: number, ok: boolean, waId: string | null, error: string | null) {
