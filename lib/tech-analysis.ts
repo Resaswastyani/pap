@@ -149,9 +149,17 @@ export async function nextAnalysisNumber() {
   return `${prefix}${String((Number(r?.n) || 0) + 1).padStart(4, '0')}`
 }
 
+// Angka format Indonesia: "2.000" / "12.500,5" (titik = ribuan) -> 2000 / 12500.5; "0,05" / "0.05" / "0.050" tetap desimal
+export function parseDecimal(v: unknown) {
+  if (typeof v === 'number') return v
+  let t = String(v).trim().replace(/\s+/g, '')
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.')
+  else t = t.replace(',', '.')
+  return Number(t)
+}
 const dec = (v: unknown, label: string, max = 1e9) => {
   if (v === null || v === undefined || v === '') return null
-  const n = Number(String(v).replace(',', '.'))
+  const n = parseDecimal(v)
   if (!Number.isFinite(n) || n < 0 || n > max) fail(400, `${label} tidak valid.`)
   return n
 }
