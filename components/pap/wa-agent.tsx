@@ -150,7 +150,7 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
     e.preventDefault()
     if (!text.trim()) return
     setBusy(true)
-    try { await api(`/api/wa/contacts/${id}`, { method: 'POST', json: { text } }); setText(''); await load(); onChanged() } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await api(`/api/wa/contacts/${id}`, { method: 'POST', json: { text }, toast: false }); setText(''); await load(); onChanged() } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
   if (!d) return error ? <Notice>{error}</Notice> : <div className="pap-empty">Memuat chat...</div>
   const c = d.contact
@@ -378,7 +378,8 @@ function BroadcastForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose
   const [error, setError] = useState('')
   useEffect(() => {
     const t = setTimeout(() => {
-      api<{ total: number }>('/api/wa/broadcasts', { method: 'POST', json: { ...v, preview: true } }).then((r) => setTotal(r.total)).catch(() => setTotal(null))
+      // Hanya menghitung penerima (tidak menyimpan): tanpa toast
+      api<{ total: number }>('/api/wa/broadcasts', { method: 'POST', json: { ...v, preview: true }, toast: false }).then((r) => setTotal(r.total)).catch(() => setTotal(null))
     }, 300)
     return () => clearTimeout(t)
   }, [v.number_id, v.label, v.utm_source, v.hanya_customer]) // eslint-disable-line react-hooks/exhaustive-deps
