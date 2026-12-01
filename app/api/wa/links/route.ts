@@ -3,29 +3,30 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, publicOrigin, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { newLinkCode, requireWaAgent } from '@/lib/wa-agent'
+import { loadNumber, newLinkCode, requireWaAgent } from '@/lib/wa-agent'
 
 // Link pelacak UTM: dibagikan di iklan / bio / website; klik -> /wa/<kode> -> WhatsApp dengan pesan berkode
 export const GET = handle(async (request: Request) => {
   const user = await requireUser()
   requireWaAgent(user)
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT l.id, l.code, l.nama, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_content, l.utm_term, l.pesan_awal, l.klik, l.aktif,
+    `SELECT l.id, l.number_id, n.nama AS number_nama, l.code, l.nama, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_content, l.utm_term, l.pesan_awal, l.klik, l.aktif,
        DATE_FORMAT(l.created_at, '%Y-%m-%d') AS created_at,
        (SELECT COUNT(*) FROM wa_contacts w WHERE w.link_id = l.id) AS chat,
        (SELECT COUNT(*) FROM wa_contacts w WHERE w.link_id = l.id AND (w.customer_id IS NOT NULL OR w.prospect_id IS NOT NULL)) AS jadi_crm
-     FROM wa_links l ORDER BY l.id DESC LIMIT 200`,
+     FROM wa_links l JOIN wa_numbers n ON n.id = l.number_id ORDER BY l.id DESC LIMIT 200`,
   )
   const origin = publicOrigin(request)
   return NextResponse.json({ items: rows.map((r) => ({ ...r, aktif: !!r.aktif, klik: Number(r.klik), chat: Number(r.chat), jadi_crm: Number(r.jadi_crm), url: `${origin}/wa/${r.code}` })) })
 })
 
-// { nama, utm_source, utm_medium, utm_campaign, utm_content, utm_term, pesan_awal }
+// { number_id, nama, utm_source, utm_medium, utm_campaign, utm_content, utm_term, pesan_awal }
 export const POST = handle(async (request: Request) => {
   const user = await requireUser()
   requireWaAgent(user)
   const b = await readJson(request)
   const v = {
+    number_id: (await loadNumber(Number(b.number_id) || 0)).id,
     nama: str(b.nama, 150) || fail(400, 'Isi nama link.'),
     utm_source: str(b.utm_source, 100) || fail(400, 'Isi utm_source (mis. instagram, facebook, google).'),
     utm_medium: str(b.utm_medium, 100) || null, utm_campaign: str(b.utm_campaign, 150) || null,

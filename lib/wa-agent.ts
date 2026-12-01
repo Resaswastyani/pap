@@ -1,5 +1,6 @@
 // AI Agent WhatsApp (menu khusus divisi IT).
 // Pesan WhatsApp masuk lewat gateway Baileys (folder wa-gateway, layanan terpisah) -> /api/wa/inbound.
+// Bisa banyak nomor (tabel wa_numbers, mis. 4 nomor Marketing): kontak dipisah per nomor dan balasan keluar dari nomor yang sama.
 // Gemini memberi label chat, mengisi janji temu (Jadwal Visit + Prospek), tiket komplain (Kendala Customer),
 // tanya order / pengiriman (data SO Accurate), dan membaca bukti transfer BCA / QRIS (dicocokkan ke faktur Accurate).
 // Data Accurate hanya DIBACA dari tabel hasil sinkron; tidak ada yang ditulis ke Accurate.
@@ -41,7 +42,6 @@ export async function getSettings() {
   const [rows] = await db.query<Row[]>('SELECT k, v FROM wa_settings')
   const m = new Map(rows.map((r) => [String(r.k), r.v === null ? '' : String(r.v)]))
   return {
-    auto_reply: m.get('auto_reply') === '1',
     default_sales_id: Number(m.get('default_sales_id')) || null,
     info_pembayaran: m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
@@ -50,8 +50,40 @@ export async function getSettings() {
   }
 }
 export type WaSettings = Awaited<ReturnType<typeof getSettings>>
+// Sales (user aktif) dari input form; kosong = null
+export async function readSalesId(v: unknown) {
+  const id = Number(v) || null
+  if (!id) return null
+  const [[u]] = await db.query<Row[]>('SELECT id FROM users WHERE id = ? AND is_active = 1', [id])
+  if (!u) fail(400, 'Sales tidak ditemukan.')
+  return id
+}
 export async function saveSetting(k: string, v: string | null) {
   await db.query('INSERT INTO wa_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [k, v])
+}
+
+// ---------- Nomor WhatsApp ----------
+export type WaNumber = { id: number; nama: string; sales_id: number | null; sales_name: string | null; phone: string | null; auto_reply: boolean; aktif: boolean }
+export async function listNumbers(onlyActive = false) {
+  const [rows] = await db.query<Row[]>(
+    `SELECT n.id, n.nama, n.sales_id, u.name AS sales_name, n.phone, n.auto_reply, n.aktif FROM wa_numbers n LEFT JOIN users u ON u.id = n.sales_id
+     ${onlyActive ? 'WHERE n.aktif = 1' : ''} ORDER BY n.id`,
+  )
+  return rows.map((r) => ({ id: Number(r.id), nama: String(r.nama), sales_id: r.sales_id ? Number(r.sales_id) : null, sales_name: (r.sales_name as string | null) ?? null, phone: (r.phone as string | null) ?? null, auto_reply: !!r.auto_reply, aktif: !!r.aktif })) as WaNumber[]
+}
+export async function loadNumber(id: number) {
+  const n = (await listNumbers()).find((x) => x.id === id)
+  if (!n) fail(404, 'Nomor WhatsApp tidak ditemukan.')
+  return n!
+}
+// Status semua sesi di gateway: { [id]: { connection, qr, me } }
+export type GwSession = { connection: string; qr: string | null; me: { id: string; phone: string | null; name: string | null } | null }
+export async function gatewaySessions(): Promise<Record<string, GwSession>> {
+  return (await gateway<{ sessions?: Record<string, GwSession> }>('/status')).sessions ?? {}
+}
+// Minta gateway menyesuaikan sesi dengan daftar nomor aktif (setelah nomor ditambah / dinonaktifkan)
+export async function syncGateway() {
+  if (gatewayConfigured()) await gateway('/sync', {}).catch(() => null)
 }
 
 // ---------- Gateway (layanan Baileys di server yang sama) ----------
@@ -88,8 +120,8 @@ async function matchPhone(phone: string | null) {
   return { customer_id: c ? Number(c.id) : p?.customer_id ? Number(p.customer_id) : null, prospect_id: p ? Number(p.id) : null }
 }
 
-export async function upsertContact(jid: string, phone: string | null, pushName: string | null) {
-  const [[cur]] = await db.query<Row[]>('SELECT * FROM wa_contacts WHERE jid = ?', [jid])
+export async function upsertContact(numberId: number, jid: string, phone: string | null, pushName: string | null) {
+  const [[cur]] = await db.query<Row[]>('SELECT * FROM wa_contacts WHERE number_id = ? AND jid = ?', [numberId, jid])
   if (cur) {
     const patch: Record<string, unknown> = {}
     if (pushName && pushName !== cur.push_name) patch.push_name = pushName.slice(0, 150)
@@ -103,14 +135,15 @@ export async function upsertContact(jid: string, phone: string | null, pushName:
     return Number(cur.id)
   }
   const m = await matchPhone(phone)
-  const [res] = await db.query<ResultSetHeader>('INSERT INTO wa_contacts SET ?', [{ jid, phone, push_name: pushName?.slice(0, 150) ?? null, ...m }])
+  const [res] = await db.query<ResultSetHeader>('INSERT INTO wa_contacts SET ?', [{ number_id: numberId, jid, phone, push_name: pushName?.slice(0, 150) ?? null, ...m }])
   return res.insertId
 }
 
 export async function loadContact(id: number) {
   const [[c]] = await db.query<Row[]>(
-    `SELECT w.*, c.name AS customer_name, c.customer_no, p.nama_usaha AS prospect_name, p.status AS prospect_status, l.nama AS link_nama
-     FROM wa_contacts w LEFT JOIN customers c ON c.id = w.customer_id LEFT JOIN prospects p ON p.id = w.prospect_id LEFT JOIN wa_links l ON l.id = w.link_id
+    `SELECT w.*, c.name AS customer_name, c.customer_no, p.nama_usaha AS prospect_name, p.status AS prospect_status, l.nama AS link_nama,
+       n.nama AS number_nama, n.phone AS number_phone, n.sales_id AS number_sales_id, n.auto_reply AS number_auto_reply
+     FROM wa_contacts w JOIN wa_numbers n ON n.id = w.number_id LEFT JOIN customers c ON c.id = w.customer_id LEFT JOIN prospects p ON p.id = w.prospect_id LEFT JOIN wa_links l ON l.id = w.link_id
      WHERE w.id = ?`, [id],
   )
   if (!c) fail(404, 'Kontak tidak ditemukan.')
@@ -131,7 +164,7 @@ async function attributeUtm(contactId: number, text: string) {
 }
 
 export type InboundPayload = {
-  id: string; jid: string; phone?: string | null; pushName?: string | null; fromMe?: boolean; text?: string | null
+  n?: number; id: string; jid: string; phone?: string | null; pushName?: string | null; fromMe?: boolean; text?: string | null
   timestamp?: number; image?: { mime: string; base64: string } | null
 }
 
@@ -140,7 +173,10 @@ export async function saveInbound(p: InboundPayload) {
   const jid = String(p.jid ?? '').slice(0, 80)
   if (!jid || !p.id) fail(400, 'Pesan tidak valid.')
   const phone = normalizePhone(p.phone ?? '') || null
-  const contactId = await upsertContact(jid, phone, p.pushName ?? null)
+  const numberId = Number(p.n) || 1
+  const [[num]] = await db.query<Row[]>('SELECT id FROM wa_numbers WHERE id = ?', [numberId])
+  if (!num) fail(400, 'Nomor WhatsApp tidak dikenal.')
+  const contactId = await upsertContact(numberId, jid, phone, p.pushName ?? null)
   const text = typeof p.text === 'string' ? p.text.slice(0, 10000) : null
   let media: Buffer | null = null
   if (p.image?.base64) {
@@ -171,7 +207,7 @@ export async function sendToContact(contactId: number, text: string, sumber: 'ai
   let waId: string | null = null
   let error: string | null = null
   try {
-    const r = await gateway<{ id?: string }>('/send', { jid: c.jid, text, image: image ?? undefined })
+    const r = await gateway<{ id?: string }>('/send', { n: Number(c.number_id), jid: c.jid, text, image: image ?? undefined })
     waId = r.id ?? null
   } catch (e) {
     error = (e as Error).message.slice(0, 255)
@@ -351,7 +387,8 @@ export async function processInbound(contactId: number, messageId: number) {
   if (ai.label === 'janji_temu') {
     const j = ai.janji_temu ?? {}
     const jadwal = j.tanggal_jam && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(j.tanggal_jam) ? j.tanggal_jam.slice(0, 16).replace('T', ' ') + ':00' : null
-    const salesId = (c.prospect_id ? await prospectSales(Number(c.prospect_id)) : null) ?? settings.default_sales_id
+    // Sales: pemegang prospek, lalu pemilik nomor WhatsApp yang dihubungi, lalu sales default
+    const salesId = (c.prospect_id ? await prospectSales(Number(c.prospect_id)) : null) ?? (c.number_sales_id ? Number(c.number_sales_id) : null) ?? settings.default_sales_id
     let visitId: number | null = null
     if (jadwal && salesId) {
       const prospectId = await ensureProspect(c, ai, salesId)
@@ -364,7 +401,7 @@ export async function processInbound(contactId: number, messageId: number) {
     }
     const nomor = await nextTicketNumber()
     await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'janji_temu', judul: `Janji temu: ${who}`.slice(0, 200), detail: j.keperluan ?? null, jadwal, visit_id: visitId, assigned_to: salesId ?? null, status: visitId ? 'diproses' : 'baru' }])
-    if (!visitId) await notifyUsers(it, 'Janji temu WhatsApp perlu dijadwalkan', `${who}${jadwal ? '' : ' · waktu belum jelas'}${salesId ? '' : ' · sales default belum diatur'}`, `wa:tk:${nomor}`)
+    if (!visitId) await notifyUsers(it, 'Janji temu WhatsApp perlu dijadwalkan', `${who}${jadwal ? '' : ' · waktu belum jelas'}${salesId ? '' : ' · sales pemilik nomor belum diatur'}`, `wa:tk:${nomor}`)
   } else if (ai.label === 'komplain') {
     const k = ai.komplain ?? {}
     const nomorKc = await nextComplaintNumber()
@@ -399,7 +436,7 @@ export async function processInbound(contactId: number, messageId: number) {
 
   // Balasan otomatis: hanya bila diaktifkan, AI tidak dijeda untuk kontak ini, dan tidak perlu manusia
   if (ai.perlu_manusia) await notifyUsers(it, 'Chat WhatsApp perlu dibalas tim', `${who}: ${String(m.teks ?? '[gambar]').slice(0, 120)}`, `wa:human:${messageId}`)
-  if (settings.auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim() && !ai.perlu_manusia) {
+  if (c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim() && !ai.perlu_manusia) {
     await sendToContact(contactId, ai.balasan.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
   }
 }
@@ -411,29 +448,26 @@ async function prospectSales(prospectId: number) {
 
 // ---------- Link UTM ----------
 export const newLinkCode = () => randomBytes(5).toString('hex').toUpperCase().slice(0, 7)
-export async function waNumber() {
-  try {
-    const s = await gateway<{ me?: { phone?: string | null } | null }>('/status')
-    return s.me?.phone ?? null
-  } catch {
-    return null
-  }
+// Nomor tujuan link: nomor yang dipilih (bila sudah pernah tersambung), atau nomor aktif lain yang tersambung
+export async function waNumber(numberId: number) {
+  const [rows] = await db.query<Row[]>('SELECT id, phone FROM wa_numbers WHERE aktif = 1 AND phone IS NOT NULL ORDER BY (id = ?) DESC, id', [numberId])
+  return rows[0] ? String(rows[0].phone) : null
 }
 
 // ---------- Broadcast: antrian diambil gateway satu per satu (gateway yang mengatur jeda) ----------
-export async function nextBroadcastItem() {
+export async function nextBroadcastItem(numberId: number) {
   const [[r]] = await db.query<Row[]>(
     `SELECT r.id, r.broadcast_id, r.contact_id, b.pesan, w.jid, w.nama, w.push_name, w.opt_out
      FROM wa_broadcast_recipients r JOIN wa_broadcasts b ON b.id = r.broadcast_id JOIN wa_contacts w ON w.id = r.contact_id
-     WHERE r.status = 'antri' AND b.status = 'berjalan' ORDER BY r.broadcast_id, r.id LIMIT 1`,
+     WHERE r.status = 'antri' AND b.status = 'berjalan' AND b.number_id = ? ORDER BY r.broadcast_id, r.id LIMIT 1`, [numberId],
   )
   if (!r) {
-    await db.query("UPDATE wa_broadcasts b SET status = 'selesai', finished_at = NOW() WHERE status = 'berjalan' AND NOT EXISTS (SELECT 1 FROM wa_broadcast_recipients r WHERE r.broadcast_id = b.id AND r.status = 'antri')")
+    await db.query("UPDATE wa_broadcasts b SET status = 'selesai', finished_at = NOW() WHERE status = 'berjalan' AND number_id = ? AND NOT EXISTS (SELECT 1 FROM wa_broadcast_recipients r WHERE r.broadcast_id = b.id AND r.status = 'antri')", [numberId])
     return null
   }
   if (r.opt_out) {
     await db.query("UPDATE wa_broadcast_recipients SET status = 'lewat', error = 'opt-out' WHERE id = ?", [r.id])
-    return nextBroadcastItem()
+    return nextBroadcastItem(numberId)
   }
   const nama = String(r.nama || r.push_name || '').trim()
   // {nama} diganti nama kontak; tiap pesan diberi cara berhenti

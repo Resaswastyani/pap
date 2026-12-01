@@ -1,9 +1,9 @@
 import type { RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
-import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
+import { handle, int, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { getSettings, requireWaAgent, saveSetting } from '@/lib/wa-agent'
+import { getSettings, readSalesId, requireWaAgent, saveSetting } from '@/lib/wa-agent'
 
 export const GET = handle(async () => {
   const user = await requireUser()
@@ -14,18 +14,13 @@ export const GET = handle(async () => {
   return NextResponse.json({ settings: s, sales, ai: !!process.env.GEMINI_API_KEY })
 })
 
-// { auto_reply, default_sales_id, info_pembayaran, info_perusahaan, broadcast_jeda_detik }
+// { default_sales_id, info_pembayaran, info_perusahaan, broadcast_jeda_detik } — balas otomatis & sales diatur per nomor (/api/wa/numbers)
 export const PUT = handle(async (request: Request) => {
   const user = await requireUser()
   requireWaAgent(user)
   const b = await readJson(request)
-  if ('auto_reply' in b) await saveSetting('auto_reply', b.auto_reply === true ? '1' : '0')
   if ('default_sales_id' in b) {
-    const id = int(b.default_sales_id)
-    if (id) {
-      const [[u]] = await db.query<RowDataPacket[]>('SELECT id FROM users WHERE id = ? AND is_active = 1', [id])
-      if (!u) fail(400, 'Sales tidak ditemukan.')
-    }
+    const id = await readSalesId(b.default_sales_id)
     await saveSetting('default_sales_id', id ? String(id) : null)
   }
   if ('info_pembayaran' in b) await saveSetting('info_pembayaran', str(b.info_pembayaran, 1000) || null)

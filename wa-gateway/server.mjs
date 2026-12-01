@@ -1,13 +1,16 @@
-// Gateway WhatsApp untuk AI Agent SIMPAP (Baileys / WhatsApp Web, tidak resmi).
-// - Menyimpan sesi WhatsApp di AUTH_DIR (tautkan dengan scan QR dari menu AI Agent WhatsApp di SIMPAP).
-// - Pesan chat pribadi diteruskan ke SIMPAP: POST <SIMPAP_URL>/api/wa/inbound.
-// - HTTP lokal (hanya 127.0.0.1) untuk SIMPAP: GET /status, POST /send, POST /logout.
-// - Broadcast diambil dari SIMPAP satu per satu (GET /api/wa/outbox) dengan jeda agar nomor tidak diblokir.
+// Gateway WhatsApp untuk AI Agent SIMPAP (Baileys / WhatsApp Web, tidak resmi) — banyak nomor sekaligus.
+// - Daftar nomor diambil dari SIMPAP (GET /api/wa/gateway/numbers); tiap nomor = satu sesi WhatsApp di AUTH_DIR/<id>
+//   (tautkan dengan scan QR dari menu AI Agent WhatsApp › Koneksi di SIMPAP).
+// - Pesan chat pribadi diteruskan ke SIMPAP: POST <SIMPAP_URL>/api/wa/inbound (dengan n = id nomor).
+// - HTTP lokal (hanya 127.0.0.1) untuk SIMPAP: GET /status, POST /send, POST /logout, POST /sync.
+// - Broadcast tiap nomor diambil dari SIMPAP satu per satu (GET /api/wa/outbox?n=) dengan jeda agar nomor tidak diblokir.
 // Lingkungan: WA_GATEWAY_SECRET (wajib, sama dengan di SIMPAP), SIMPAP_URL (mis. http://127.0.0.1:3001), PORT (default 3101), AUTH_DIR.
 import http from 'node:http'
-import { rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import makeWASocket, {
-  Browsers, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, getContentType, isLidUser, isPnUser,
+  Browsers, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, fetchLatestWaWebVersion, getContentType, isLidUser, isPnUser,
   jidDecode, makeCacheableSignalKeyStore, normalizeMessageContent, useMultiFileAuthState,
 } from '@whiskeysockets/baileys'
 import P from 'pino'
@@ -20,8 +23,11 @@ const AUTH_DIR = process.env.AUTH_DIR || './auth'
 if (!SECRET) { console.error('WA_GATEWAY_SECRET belum diset'); process.exit(1) }
 
 const logger = P({ level: process.env.LOG_LEVEL || 'warn' })
-const state = { sock: null, connection: 'connecting', qr: null, me: null }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let waVersion
+
+// id nomor -> { id, sock, connection, qr, me, stopped }
+const sessions = new Map()
 
 async function simpap(path, body) {
   const res = await fetch(`${SIMPAP_URL}${path}`, {
@@ -36,8 +42,19 @@ async function simpap(path, body) {
 }
 
 const phoneOf = (jid) => (jid && isPnUser(jid) ? jidDecode(jid)?.user ?? null : null)
+const authDir = (id) => join(AUTH_DIR, String(id))
 
-async function forward(msg) {
+// Sesi lama (sebelum multi-nomor) tersimpan langsung di AUTH_DIR: pindahkan ke AUTH_DIR/1 agar tidak perlu scan ulang
+async function migrateLegacyAuth() {
+  if (!existsSync(join(AUTH_DIR, 'creds.json')) || existsSync(authDir(1))) return
+  await mkdir(authDir(1), { recursive: true })
+  for (const f of await readdir(AUTH_DIR, { withFileTypes: true })) {
+    if (f.isFile()) await rename(join(AUTH_DIR, f.name), join(authDir(1), f.name))
+  }
+  logger.warn('Sesi lama dipindah ke nomor 1')
+}
+
+async function forward(s, msg) {
   const jid = msg.key?.remoteJid
   if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter') || jid.endsWith('@broadcast')) return
   const content = normalizeMessageContent(msg.message)
@@ -47,68 +64,77 @@ async function forward(msg) {
   let image = null
   if (type === 'imageMessage') {
     try {
-      const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: state.sock.updateMediaMessage })
+      const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: s.sock.updateMediaMessage })
       if (buf.length <= 5 * 1024 * 1024) image = { mime: content.imageMessage.mimetype || 'image/jpeg', base64: buf.toString('base64') }
     } catch (e) { logger.warn({ e: e.message }, 'gagal unduh gambar') }
   }
   if (!text && !image) return // reaksi, stiker, pesan sistem, dll.
   // Nomor HP: dari JID PN, atau pasangan LID -> PN
   let phone = phoneOf(jid) ?? phoneOf(msg.key.remoteJidAlt)
-  if (!phone && isLidUser(jid)) phone = phoneOf(await state.sock.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null))
-  const payload = { id: msg.key.id, jid, phone, pushName: msg.pushName ?? null, fromMe: !!msg.key.fromMe, text, image, timestamp: Number(msg.messageTimestamp) || null }
+  if (!phone && isLidUser(jid)) phone = phoneOf(await s.sock.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null))
+  const payload = { n: s.id, id: msg.key.id, jid, phone, pushName: msg.pushName ?? null, fromMe: !!msg.key.fromMe, text, image, timestamp: Number(msg.messageTimestamp) || null }
   for (let i = 0; i < 3; i++) {
     try { await simpap('/api/wa/inbound', payload); return } catch (e) { logger.warn({ e: e.message }, 'gagal kirim ke SIMPAP'); await sleep(2000 * (i + 1)) }
   }
 }
 
-async function start() {
-  const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH_DIR)
-  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }))
+async function connect(s) {
+  if (s.stopped) return
+  const { state: auth, saveCreds } = await useMultiFileAuthState(authDir(s.id))
+  // Versi WhatsApp Web terbaru (versi bawaan Baileys bisa kedaluwarsa -> ditolak server dengan kode 405)
+  if (!waVersion) {
+    waVersion = (await fetchLatestWaWebVersion({}).catch(() => null))?.version
+      ?? (await fetchLatestBaileysVersion().catch(() => null))?.version ?? null
+  }
   const sock = makeWASocket({
-    ...(version ? { version } : {}), logger,
+    ...(waVersion ? { version: waVersion } : {}), logger,
     auth: { creds: auth.creds, keys: makeCacheableSignalKeyStore(auth.keys, logger) },
     browser: Browsers.ubuntu('SIMPAP'), markOnlineOnConnect: false, syncFullHistory: false,
   })
-  state.sock = sock
+  s.sock = sock
   sock.ev.on('creds.update', saveCreds)
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr) { state.qr = await QRCode.toDataURL(qr, { margin: 1, width: 300 }); state.connection = 'qr' }
+    if (sock !== s.sock) return // socket lama setelah sambung ulang
+    if (qr) { s.qr = await QRCode.toDataURL(qr, { margin: 1, width: 300 }); s.connection = 'qr' }
     if (connection === 'open') {
-      state.connection = 'open'; state.qr = null
+      s.connection = 'open'; s.qr = null
       const id = sock.user?.id ?? ''
-      state.me = { id, phone: jidDecode(id)?.user ?? null, name: sock.user?.name ?? null }
-      console.log('WhatsApp tersambung', state.me.phone)
+      s.me = { id, phone: jidDecode(id)?.user ?? null, name: sock.user?.name ?? null }
+      console.log(`Nomor ${s.id} tersambung`, s.me.phone)
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode
-      state.me = null
+      // 408 = QR belum di-scan sampai kedaluwarsa (normal untuk nomor yang belum ditautkan)
+      logger[code === DisconnectReason.timedOut ? 'debug' : 'warn']({ n: s.id, code, e: lastDisconnect?.error?.message }, 'koneksi WhatsApp terputus')
+      s.me = null
+      s.qr = null // QR lama tidak berlaku lagi; QR baru muncul setelah tersambung ulang
       if (code === DisconnectReason.loggedOut) {
         // Perangkat dilepas dari HP: hapus sesi, tampilkan QR baru
-        state.connection = 'logged_out'
-        await rm(AUTH_DIR, { recursive: true, force: true })
-      } else state.connection = 'connecting'
-      setTimeout(() => start().catch((e) => console.error('start', e)), 3000)
+        s.connection = 'logged_out'
+        await rm(authDir(s.id), { recursive: true, force: true })
+      } else s.connection = 'connecting'
+      if (!s.stopped) setTimeout(() => connect(s).catch((e) => console.error('connect', s.id, e)), 3000)
     }
   })
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return
-    for (const m of messages) await forward(m).catch((e) => logger.warn({ e: e.message }, 'forward'))
+    for (const m of messages) await forward(s, m).catch((e) => logger.warn({ e: e.message }, 'forward'))
   })
 }
 
-// Broadcast: ambil satu pesan dari SIMPAP, kirim, laporkan, lalu jeda (acak 80–140% dari pengaturan)
-async function broadcastLoop() {
-  for (;;) {
+// Broadcast per nomor: ambil satu pesan dari SIMPAP, kirim, laporkan, lalu jeda (acak 80–140% dari pengaturan)
+async function broadcastLoop(s) {
+  while (!s.stopped) {
     let wait = 30_000
     try {
-      if (state.connection === 'open') {
-        const { item, jeda } = await simpap('/api/wa/outbox')
+      if (s.connection === 'open') {
+        const { item, jeda } = await simpap(`/api/wa/outbox?n=${s.id}`)
         if (item) {
           let ok = false, waId = null, error = null
           try {
-            await state.sock.sendPresenceUpdate('composing', item.jid).catch(() => {})
+            await s.sock.sendPresenceUpdate('composing', item.jid).catch(() => {})
             await sleep(1500 + Math.random() * 2500)
-            const r = await state.sock.sendMessage(item.jid, { text: item.text })
+            const r = await s.sock.sendMessage(item.jid, { text: item.text })
             ok = true; waId = r?.key?.id ?? null
           } catch (e) { error = e.message }
           await simpap('/api/wa/outbox', { id: item.id, ok, wa_id: waId, error })
@@ -117,6 +143,35 @@ async function broadcastLoop() {
       }
     } catch (e) { logger.warn({ e: e.message }, 'broadcast') }
     await sleep(wait)
+  }
+}
+
+function startSession(id) {
+  const s = { id, sock: null, connection: 'connecting', qr: null, me: null, stopped: false }
+  sessions.set(id, s)
+  connect(s).catch((e) => console.error('connect', id, e))
+  broadcastLoop(s)
+}
+
+async function stopSession(id) {
+  const s = sessions.get(id)
+  if (!s) return
+  s.stopped = true
+  sessions.delete(id)
+  s.sock?.end(undefined)
+}
+
+// Samakan sesi dengan daftar nomor aktif di SIMPAP
+async function sync() {
+  const { numbers } = await simpap('/api/wa/gateway/numbers')
+  const want = new Set(numbers.map((n) => Number(n.id)))
+  for (const id of want) if (!sessions.has(id)) startSession(id)
+  for (const id of Array.from(sessions.keys())) if (!want.has(id)) await stopSession(id)
+}
+async function syncLoop() {
+  for (;;) {
+    try { await sync() } catch (e) { logger.warn({ e: e.message }, 'sync nomor') }
+    await sleep(60_000)
   }
 }
 
@@ -129,22 +184,28 @@ function readBody(req) {
 }
 
 const send = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+const view = (s) => ({ connection: s.connection, qr: s.qr, me: s.me })
 
 http.createServer(async (req, res) => {
   if (req.headers['x-wa-secret'] !== SECRET) return send(res, 401, { error: 'Unauthorized' })
   try {
-    if (req.method === 'GET' && req.url === '/status') return send(res, 200, { connection: state.connection, qr: state.qr, me: state.me })
-    if (req.method === 'POST' && req.url === '/send') {
-      if (state.connection !== 'open') return send(res, 409, { error: 'WhatsApp belum tersambung.' })
+    if (req.method === 'GET' && req.url === '/status') {
+      return send(res, 200, { sessions: Object.fromEntries([...sessions].map(([id, s]) => [id, view(s)])) })
+    }
+    if (req.method === 'POST' && req.url === '/sync') { await sync(); return send(res, 200, { ok: true }) }
+    if (req.method === 'POST' && (req.url === '/send' || req.url === '/logout')) {
       const b = await readBody(req)
+      const s = sessions.get(Number(b.n))
+      if (!s) return send(res, 404, { error: 'Nomor WhatsApp tidak aktif di gateway.' })
+      if (req.url === '/logout') {
+        await s.sock?.logout().catch(() => {})
+        return send(res, 200, { ok: true })
+      }
+      if (s.connection !== 'open') return send(res, 409, { error: 'Nomor WhatsApp ini belum tersambung.' })
       if (!b.jid || (!b.text && !b.image)) return send(res, 400, { error: 'jid dan text wajib.' })
       const content = b.image ? { image: Buffer.from(b.image.base64, 'base64'), mimetype: b.image.mime, caption: b.text || undefined } : { text: String(b.text) }
-      const r = await state.sock.sendMessage(b.jid, content)
+      const r = await s.sock.sendMessage(b.jid, content)
       return send(res, 200, { ok: true, id: r?.key?.id ?? null })
-    }
-    if (req.method === 'POST' && req.url === '/logout') {
-      await state.sock?.logout().catch(() => {})
-      return send(res, 200, { ok: true })
     }
     return send(res, 404, { error: 'Not found' })
   } catch (e) {
@@ -152,5 +213,4 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, '127.0.0.1', () => console.log(`wa-gateway di 127.0.0.1:${PORT} -> ${SIMPAP_URL}`))
 
-start().catch((e) => { console.error(e); process.exit(1) })
-broadcastLoop()
+migrateLegacyAuth().catch((e) => console.error('migrasi sesi', e)).finally(syncLoop)

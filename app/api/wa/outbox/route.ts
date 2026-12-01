@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server'
 import { handle, int, readJson, str } from '@/lib/api'
 import { broadcastResult, checkGatewaySecret, getSettings, nextBroadcastItem } from '@/lib/wa-agent'
 
-// Antrian broadcast untuk gateway: GET = pesan berikutnya (+ jeda detik), POST = hasil kirim { id, ok, wa_id, error }
+// Antrian broadcast untuk gateway: GET ?n=<id nomor> = pesan berikutnya dari nomor itu (+ jeda detik), POST = hasil kirim { id, ok, wa_id, error }
 export const GET = handle(async (request: Request) => {
   checkGatewaySecret(request)
-  const [item, s] = await Promise.all([nextBroadcastItem(), getSettings()])
+  const n = int(new URL(request.url).searchParams.get('n')) ?? 1
+  const [item, s] = await Promise.all([nextBroadcastItem(n), getSettings()])
   return NextResponse.json({ item, jeda: s.broadcast_jeda_detik })
 })
 

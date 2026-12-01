@@ -23,7 +23,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   const parse = (v: unknown) => { try { return v ? JSON.parse(String(v)) : null } catch { return null } }
   return NextResponse.json({
     contact: {
-      id: Number(c.id), jid: c.jid, phone: c.phone, nama: c.nama, push_name: c.push_name, label: c.label, ai_paused: !!c.ai_paused, opt_out: !!c.opt_out,
+      id: Number(c.id), number_id: Number(c.number_id), number_nama: c.number_nama, number_phone: c.number_phone, jid: c.jid, phone: c.phone, nama: c.nama, push_name: c.push_name, label: c.label, ai_paused: !!c.ai_paused, opt_out: !!c.opt_out,
       customer_id: c.customer_id, customer_name: c.customer_name, prospect_id: c.prospect_id, prospect_name: c.prospect_name, prospect_status: c.prospect_status,
       utm_source: c.utm_source, utm_medium: c.utm_medium, utm_campaign: c.utm_campaign, utm_content: c.utm_content, utm_term: c.utm_term, link_nama: c.link_nama,
       display: contactName(c),
