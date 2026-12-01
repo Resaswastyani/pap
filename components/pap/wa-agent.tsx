@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Bot, CalendarClock, Copy, CreditCard, FileText, Link2, LogOut, Megaphone, MessageCircle, Paperclip, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, X } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
@@ -157,19 +157,24 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
   if (!d) return error ? <Notice>{error}</Notice> : <div className="pap-empty">Memuat chat...</div>
   const c = d.contact
   const utm = [c.utm_source && `source: ${c.utm_source}`, c.utm_medium && `medium: ${c.utm_medium}`, c.utm_campaign && `campaign: ${c.utm_campaign}`, c.utm_content && `content: ${c.utm_content}`, c.utm_term && `term: ${c.utm_term}`].filter(Boolean)
+  const initials = c.display.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
   return (
     <div className="pap-wa-chatbox">
       <header className="pap-wa-chat-head">
-        <div>
-          <b>{c.display}</b>
-          <small>{[`via ${c.number_nama}${c.number_phone ? ` (+${c.number_phone})` : ''}`, c.phone && `+${c.phone}`, c.push_name && c.push_name !== c.display ? `"${c.push_name}"` : null, c.customer_name && `Customer: ${c.customer_name}`, c.prospect_name && `Prospek: ${c.prospect_name}`].filter(Boolean).join(' · ')}</small>
-          {!!utm.length && <small className="pap-wa-utm"><Link2 className="pap-inline-icon" /> {c.link_nama ? `${c.link_nama} · ` : ''}{utm.join(' · ')}</small>}
+        <div className="pap-wa-chat-who">
+          <span className="pap-wa-avatar" aria-hidden>{initials}</span>
+          <div>
+            <b>{c.display}</b>
+            <small>{[c.phone && `+${c.phone}`, `via ${c.number_nama}`, c.customer_name ? `Customer: ${c.customer_name}` : c.prospect_name ? `Prospek: ${c.prospect_name}` : null].filter(Boolean).join(' · ')}</small>
+            {!!utm.length && <small className="pap-wa-utm"><Link2 className="pap-inline-icon" /> {c.link_nama ? `${c.link_nama} · ` : ''}{utm.join(' · ')}</small>}
+          </div>
         </div>
         <div className="pap-wa-chat-tools">
+          <span className={`pap-wa-ai-pill ${c.ai_paused ? 'off' : ''}`} title={c.ai_paused ? 'AI tidak membalas kontak ini' : 'AI membalas otomatis bila diaktifkan untuk nomor ini'}><Bot /> {c.ai_paused ? 'AI dijeda' : 'AI aktif'}</span>
           <select className="pap-select" value={c.label ?? ''} onChange={(e) => patch({ label: e.target.value || null })} aria-label="Label chat">
             <option value="">Tanpa label</option>{Object.entries(LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <button type="button" className="pap-btn" onClick={() => patch({ ai_paused: !c.ai_paused })} title="AI tidak membalas otomatis untuk kontak ini">{c.ai_paused ? <><Play /> Aktifkan AI</> : <><Pause /> Jeda AI</>}</button>
+          <button type="button" className="pap-btn" onClick={() => patch({ ai_paused: !c.ai_paused })} title={c.ai_paused ? 'AI kembali membalas otomatis' : 'Ambil alih: AI berhenti membalas kontak ini'}>{c.ai_paused ? <><Play /> Aktifkan AI</> : <><Pause /> Jeda AI</>}</button>
           <button type="button" className="pap-icon-button" onClick={onClose} aria-label="Tutup chat"><X /></button>
         </div>
       </header>
@@ -178,8 +183,11 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
         <div className="pap-wa-chat-tickets">{d.tickets.slice(0, 4).map((t) => <span key={t.id} className={`pap-status ${TK_TONE[t.status]}`}>{t.nomor} · {JENIS[t.jenis]}{t.jadwal ? ` · ${formatDate(t.jadwal, true)}` : ''}</span>)}</div>
       )}
       <div className="pap-wa-messages">
-        {d.messages.map((m) => (
-          <div key={m.id} className={`pap-wa-msg ${m.arah} ${m.sumber}`}>
+        {!d.messages.length && <div className="pap-empty">Belum ada pesan.</div>}
+        {d.messages.map((m, i) => (
+          <Fragment key={m.id}>
+          {m.created_at.slice(0, 10) !== d.messages[i - 1]?.created_at.slice(0, 10) && <div className="pap-wa-day"><span>{formatDate(m.created_at)}</span></div>}
+          <div className={`pap-wa-msg ${m.arah} ${m.sumber}`}>
             {/* aislop-ignore-next-line next/no-img-element -- gambar chat privat lewat API (bukan aset statis) */}
             {m.has_media && m.media_mime?.startsWith('image/') && <a href={`/api/wa/media/${m.id}`} target="_blank" rel="noreferrer"><img src={`/api/wa/media/${m.id}`} alt="Gambar dari chat" /></a>}
             {m.media_mime && !(m.has_media && m.media_mime.startsWith('image/')) && (
@@ -190,27 +198,31 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
             {m.teks && <p>{m.teks}</p>}
             {typeof m.ai?.ringkasan_lampiran === 'string' && m.ai.ringkasan_lampiran && <p className="pap-wa-ai-note"><Bot className="pap-inline-icon" /> {m.ai.ringkasan_lampiran}</p>}
             <small>
-              {formatDate(m.created_at, true)}
-              {m.arah === 'out' && ` · ${m.sumber === 'ai' ? 'AI' : m.sumber === 'broadcast' ? 'Broadcast' : m.sumber === 'hp' ? 'dari HP' : m.created_name ?? 'Tim'}`}
-              {m.status === 'gagal' && <b className="pap-wa-fail"> · gagal{m.error ? `: ${m.error}` : ''}</b>}
               {m.label && <span className={`pap-status ${LABEL_TONE[m.label] ?? 'neutral'}`}>{LABELS[m.label] ?? m.label}</span>}
+              {m.status === 'gagal' && <b className="pap-wa-fail">gagal{m.error ? `: ${m.error}` : ''}</b>}
+              <span className="pap-wa-meta">{m.arah === 'out' ? `${m.sumber === 'ai' ? 'AI' : m.sumber === 'broadcast' ? 'Broadcast' : m.sumber === 'hp' ? 'dari HP' : m.created_name ?? 'Tim'} · ` : ''}{m.created_at.slice(11, 16)}</span>
             </small>
           </div>
+          </Fragment>
         ))}
         <div ref={end} />
       </div>
-      <form className="pap-wa-send" onSubmit={send}>
-        <div className="pap-wa-send-main">
-          {file && <LampiranPicker value={file} onChange={setFile} onError={setError} disabled={busy} />}
-          <textarea className="pap-input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={c.opt_out ? 'Kontak ini memilih berhenti (STOP) dari broadcast; balasan biasa tetap bisa.' : 'Tulis balasan... (tempel screenshot dengan Ctrl+V)'}
+      <form className="pap-wa-composer" onSubmit={send}>
+        <div className="pap-wa-toolbar">
+          {!file && <LampiranPicker value={null} onChange={setFile} onError={setError} disabled={busy} />}
+          <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('ppn')} title="Kirim info rekening & QRIS PPN"><CreditCard /> Rek. PPN</button>
+          <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('nonppn')} title="Kirim info rekening & QRIS Non PPN"><CreditCard /> Rek. Non PPN</button>
+          <span className="pap-spacer" />
+          <small className="pap-wa-hint">Enter kirim · Shift+Enter baris baru · Ctrl+V tempel screenshot</small>
+        </div>
+        {file && <LampiranPicker value={file} onChange={setFile} onError={setError} disabled={busy} />}
+        <div className="pap-wa-compose-row">
+          <textarea className="pap-input" rows={1} maxLength={4000} value={text}
+            onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px` }}
+            placeholder={c.opt_out ? 'Kontak ini memilih STOP dari broadcast; balasan biasa tetap bisa…' : file ? 'Tulis keterangan lampiran (opsional)…' : 'Tulis balasan…'}
             onPaste={(e) => { const f = pastedFile(e); if (f) { e.preventDefault(); toLampiran(f).then(setFile).catch((err) => setError((err as Error).message)) } }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit() } }} />
-        </div>
-        <div className="pap-wa-send-actions">
-          <button className="pap-primary-button" disabled={busy || (!text.trim() && !file)}><Send /> {busy ? 'Mengirim...' : 'Kirim'}</button>
-          {!file && <LampiranPicker value={null} onChange={setFile} onError={setError} disabled={busy} />}
-          <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('ppn')} title="Kirim rekening & QRIS PPN"><CreditCard /> Rek. PPN</button>
-          <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('nonppn')} title="Kirim rekening & QRIS Non PPN"><CreditCard /> Rek. Non PPN</button>
+          <button className="pap-wa-send-btn" disabled={busy || (!text.trim() && !file)} aria-label="Kirim" title="Kirim"><Send /></button>
         </div>
       </form>
     </div>

@@ -3741,7 +3741,7 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-tabs svg { width:15px; height:15px; }
 .pap-wa-badge { display:inline-flex; min-width:18px; height:18px; padding:0 5px; align-items:center; justify-content:center; border-radius:999px; background:#e5484d; color:#fff; font-size:11px; font-weight:700; }
 .pap-wa-inbox { display:grid; grid-template-columns:minmax(280px, 360px) 1fr; gap:14px; align-items:start; }
-.pap-wa-list { display:flex; flex-direction:column; max-height:calc(100vh - 230px); }
+.pap-wa-list { display:flex; flex-direction:column; height:calc(100vh - 200px); min-height:520px; }
 .pap-wa-labels { flex-wrap:wrap; padding:0 16px 10px; }
 .pap-wa-contacts { overflow:auto; flex:1; border-top:1px solid var(--pap-border); }
 .pap-wa-contact { display:flex; flex-direction:column; gap:4px; width:100%; padding:10px 16px; border:0; border-bottom:1px solid var(--pap-border); background:none; color:inherit; text-align:left; cursor:pointer; }
@@ -3754,25 +3754,44 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-contact-tags { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
 .pap-wa-contact-tags .pap-status { font-size:11px; padding:1px 7px; }
 .pap-wa-chat { min-height:420px; }
-.pap-wa-chatbox { display:flex; flex-direction:column; height:calc(100vh - 230px); min-height:420px; }
-.pap-wa-chat-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--pap-border); }
-.pap-wa-chat-head > div:first-child { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.pap-wa-chatbox { display:flex; flex-direction:column; height:calc(100vh - 200px); min-height:520px; }
+.pap-wa-chat-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 14px; border-bottom:1px solid var(--pap-border); }
+.pap-wa-chat-who { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 240px; }
+.pap-wa-chat-who > div { display:flex; flex-direction:column; gap:1px; min-width:0; }
+.pap-wa-chat-who b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pap-wa-chat-who small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pap-wa-avatar { flex:none; display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg, #7c5cfc, #1db98a); color:#fff; font-weight:700; font-size:13px; }
+.pap-wa-ai-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:600; background:rgb(124 92 252 / .12); color:#7c5cfc; }
+.pap-wa-ai-pill.off { background:rgb(245 158 11 / .15); color:#b45309; }
+.pap-wa-ai-pill svg { width:14px; height:14px; }
 .pap-wa-chat-head small { color:var(--pap-muted); }
 .pap-wa-utm { display:flex; align-items:center; gap:4px; }
-.pap-wa-chat-tools { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-.pap-wa-chat-tools .pap-select { width:auto; }
+.pap-wa-chat-tools { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
+.pap-wa-chat-tools .pap-select { width:auto; height:34px; padding-top:0; padding-bottom:0; }
+.pap-wa-chat-tools .pap-btn { height:34px; }
 .pap-wa-chat-tickets { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px; border-bottom:1px solid var(--pap-border); }
-.pap-wa-messages { flex:1; overflow:auto; padding:14px 16px; display:flex; flex-direction:column; gap:8px; background:rgb(127 127 127 / .04); }
-.pap-wa-msg { max-width:min(78%, 560px); padding:8px 11px; border-radius:12px; background:var(--pap-surface); border:1px solid var(--pap-border); align-self:flex-start; }
-.pap-wa-msg.out { align-self:flex-end; background:rgb(29 185 138 / .12); border-color:rgb(29 185 138 / .3); }
+.pap-wa-messages { flex:1; min-height:0; overflow:auto; padding:14px 18px; display:flex; flex-direction:column; gap:6px; background:rgb(127 127 127 / .05); }
+.pap-wa-day { display:flex; justify-content:center; margin:8px 0 4px; }
+.pap-wa-day span { padding:3px 10px; border-radius:999px; background:var(--pap-surface); border:1px solid var(--pap-border); color:var(--pap-muted); font-size:11px; font-weight:600; }
+.pap-wa-msg { max-width:min(75%, 560px); padding:7px 11px 5px; border-radius:14px 14px 14px 4px; box-shadow:0 1px 1px rgb(0 0 0 / .04); background:var(--pap-surface); border:1px solid var(--pap-border); align-self:flex-start; }
+.pap-wa-msg.out { align-self:flex-end; border-radius:14px 14px 4px 14px; background:rgb(29 185 138 / .12); border-color:rgb(29 185 138 / .3); }
 .pap-wa-msg.out.ai { background:rgb(124 92 252 / .12); border-color:rgb(124 92 252 / .3); }
 .pap-wa-msg p { margin:0; white-space:pre-wrap; word-break:break-word; }
 .pap-wa-msg img { display:block; max-width:240px; max-height:260px; border-radius:8px; margin-bottom:6px; }
-.pap-wa-msg small { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:4px; color:var(--pap-muted); font-size:11px; }
+.pap-wa-msg small { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; margin-top:3px; color:var(--pap-muted); font-size:11px; }
+.pap-wa-meta { white-space:nowrap; }
 .pap-wa-msg small .pap-status { font-size:10px; padding:0 6px; }
 .pap-wa-fail { color:#e5484d; }
-.pap-wa-send { display:flex; gap:8px; padding:10px 16px; border-top:1px solid var(--pap-border); align-items:flex-end; }
-.pap-wa-send textarea { flex:1; resize:vertical; }
+.pap-wa-composer { display:flex; flex-direction:column; gap:6px; padding:8px 72px 10px 12px; border-top:1px solid var(--pap-border); background:var(--pap-surface); }
+.pap-wa-toolbar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.pap-wa-toolbar .pap-btn { height:28px; padding:0 10px; font-size:12px; border-radius:8px; gap:5px; }
+.pap-wa-toolbar .pap-btn svg { width:14px; height:14px; }
+.pap-wa-hint { color:var(--pap-muted); font-size:11px; }
+.pap-wa-compose-row { display:flex; align-items:flex-end; gap:8px; }
+.pap-wa-compose-row textarea { flex:1; resize:none; min-height:42px; max-height:140px; line-height:1.4; padding-top:10px; padding-bottom:10px; border-radius:21px; padding-left:16px; overflow-y:auto; }
+.pap-wa-send-btn { flex:none; display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border:0; border-radius:50%; background:#7c5cfc; color:#fff; cursor:pointer; }
+.pap-wa-send-btn:disabled { opacity:.45; cursor:default; }
+.pap-wa-send-btn svg { width:18px; height:18px; }
 .pap-wa-proof { width:56px; height:56px; object-fit:cover; border-radius:8px; border:1px solid var(--pap-border); }
 .pap-wa-url { font-family:ui-monospace, monospace; word-break:break-all; }
 .pap-wa-settings { display:grid; gap:14px; }
@@ -3781,7 +3800,6 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-rek { display:flex; flex-direction:column; gap:8px; padding:14px; border:1px solid var(--pap-border); border-radius:14px; }
 .pap-wa-rek-qris { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
 .pap-wa-rek-qris img { width:180px; height:180px; object-fit:contain; background:#fff; border:1px solid var(--pap-border); border-radius:10px; padding:6px; }
-.pap-wa-send-main { flex:1; display:flex; flex-direction:column; gap:6px; min-width:0; }
 .pap-wa-lampiran { display:flex; align-items:center; gap:10px; padding:6px 8px; border:1px solid var(--pap-border); border-radius:10px; background:var(--pap-surface); max-width:100%; }
 .pap-wa-lampiran img { width:48px; height:48px; object-fit:cover; border-radius:6px; }
 .pap-wa-lampiran > svg { width:28px; height:28px; color:#7c5cfc; flex:none; }
@@ -3792,7 +3810,6 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-ai-note { font-size:12px; color:var(--pap-muted); font-style:italic; margin-top:4px; }
 .pap-wa-file { display:inline-flex; align-items:center; gap:6px; font-weight:600; word-break:break-all; }
 .pap-wa-file svg { width:16px; height:16px; flex:none; }
-.pap-wa-send-actions { display:flex; flex-direction:column; gap:6px; }
 .pap-wa-numbers { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; padding:0 20px 20px; }
 .pap-wa-number { display:flex; flex-direction:column; gap:8px; padding:14px; border:1px solid var(--pap-border); border-radius:14px; background:var(--pap-surface); }
 .pap-wa-number.off { opacity:.6; }
