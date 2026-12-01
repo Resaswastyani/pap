@@ -43,10 +43,11 @@ export async function getSettings() {
   const m = new Map(rows.map((r) => [String(r.k), r.v === null ? '' : String(r.v)]))
   return {
     default_sales_id: Number(m.get('default_sales_id')) || null,
-    info_pembayaran: m.get('info_pembayaran') ?? '',
+    // Dua rekening: PPN dan Non PPN (teks rekening untuk AI + gambar QRIS di key bayar_<jenis>_qris)
+    bayar_ppn: m.get('bayar_ppn') ?? '',
+    bayar_nonppn: m.get('bayar_nonppn') ?? m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
     broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
-    qris_image: m.get('qris_image') ?? '',
   }
 }
 export type WaSettings = Awaited<ReturnType<typeof getSettings>>
@@ -58,6 +59,46 @@ export async function readSalesId(v: unknown) {
   if (!u) fail(400, 'Sales tidak ditemukan.')
   return id
 }
+// ---------- Rekening & QRIS (PPN / Non PPN) ----------
+export const REKENING = { ppn: 'PPN', nonppn: 'Non PPN' } as const
+export type Rekening = keyof typeof REKENING
+export const isRekening = (v: unknown): v is Rekening => v === 'ppn' || v === 'nonppn'
+type Qris = { mime: string; base64: string }
+export async function getQris(jenis: Rekening): Promise<Qris | null> {
+  const [[r]] = await db.query<Row[]>('SELECT v FROM wa_settings WHERE k = ?', [`bayar_${jenis}_qris`])
+  try { return r?.v ? (JSON.parse(String(r.v)) as Qris) : null } catch { return null }
+}
+export async function saveQris(jenis: Rekening, q: Qris | null) {
+  await saveSetting(`bayar_${jenis}_qris`, q ? JSON.stringify(q) : null)
+}
+// Rekening yang sesuai untuk customer: dari faktur Accurate (hanya baca) — faktur belum lunas terbaru, atau faktur terakhir.
+// Faktur ber-PPN bila total >= 109% nilai bersih (PPN 11%; selisih kecil 1-7% biasanya ongkir / biaya lain). null = tidak diketahui (kirim keduanya).
+export async function rekeningFor(customerId: number | null): Promise<Rekening | null> {
+  if (!customerId) return null
+  const [[f]] = await db.query<Row[]>(
+    `SELECT f.total_amount, f.net_amount FROM accurate_sales_invoices f JOIN customers c ON c.accurate_id = f.customer_accurate_id
+     WHERE c.id = ? AND f.net_amount IS NOT NULL AND f.net_amount > 0 ORDER BY (COALESCE(f.owing, 0) > 0) DESC, f.trans_date DESC LIMIT 1`, [customerId],
+  )
+  if (!f) return null
+  return Number(f.total_amount) >= Number(f.net_amount) * 1.09 ? 'ppn' : 'nonppn'
+}
+// Kirim info rekening (teks + gambar QRIS bila ada). jenis null = kirim keduanya.
+export async function sendRekening(contactId: number, jenis: Rekening | null, sumber: 'ai' | 'manual', userId: number | null) {
+  const s = await getSettings()
+  const list: Rekening[] = jenis ? [jenis] : ['ppn', 'nonppn']
+  let sent = 0
+  for (const j of list) {
+    const info = (j === 'ppn' ? s.bayar_ppn : s.bayar_nonppn).trim()
+    const qris = await getQris(j)
+    if (!info && !qris) continue
+    const text = `*Rekening ${REKENING[j]}*${jenis ? '' : ` (untuk faktur ${j === 'ppn' ? 'dengan' : 'tanpa'} PPN)`}${info ? `\n${info}` : ''}`
+    await sendToContact(contactId, text, sumber, userId, qris)
+    sent++
+  }
+  if (!sent) fail(400, `Rekening ${jenis ? REKENING[jenis] : 'PPN / Non PPN'} belum diisi di Koneksi & pengaturan.`)
+  return sent
+}
+
 export async function saveSetting(k: string, v: string | null) {
   await db.query('INSERT INTO wa_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [k, v])
 }
@@ -213,8 +254,8 @@ export async function sendToContact(contactId: number, text: string, sumber: 'ai
     error = (e as Error).message.slice(0, 255)
   }
   await db.query(
-    'INSERT INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, status, error, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [contactId, waId, 'out', sumber, text, image ? image.mime : null, error ? 'gagal' : 'terkirim', error, userId],
+    'INSERT INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media, status, error, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [contactId, waId, 'out', sumber, text, image ? image.mime : null, image ? Buffer.from(image.base64, 'base64') : null, error ? 'gagal' : 'terkirim', error, userId],
   )
   await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [preview(text, !!image), contactId])
   if (error) fail(502, error)
@@ -262,21 +303,23 @@ type AiResult = {
   order?: { nomor?: string | null; pertanyaan?: string | null } | null
   pembayaran?: { nominal?: number | null; tanggal?: string | null; bank?: string | null; referensi?: string | null; pengirim?: string | null } | null
   balasan?: string | null
+  kirim_rekening?: boolean
   perlu_manusia?: boolean
 }
 
 const SYSTEM = (s: WaSettings, now: string) => `Anda adalah agent WhatsApp PT Pandawa Amerta Packindo (produsen kemasan plastik fleksibel: kantong HD/PP/PE, roll, hanger, cetak logo).
 Waktu sekarang (WIB): ${now}.
 Tugas: baca chat terakhir customer (dan gambar bila ada), lalu kembalikan JSON sesuai skema.
-Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO / pengiriman), komplain, janji_temu (minta ketemu / kunjungan / meeting), pembayaran (konfirmasi bayar / kirim bukti transfer BCA atau QRIS), lainnya.
+Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO / pengiriman), komplain, janji_temu (minta ketemu / kunjungan / meeting), pembayaran (tanya cara bayar / rekening / QRIS, konfirmasi bayar, kirim bukti transfer BCA atau QRIS), lainnya.
 - janji_temu: isi tanggal_jam ISO "YYYY-MM-DDTHH:mm" bila customer menyebut waktu (hitung dari waktu sekarang untuk "besok", "Senin depan"); jenis: visit (kunjungan ke lokasi customer), janji_temu (datang ke kantor PAP), online.
 - komplain: kategori salah satu kualitas, ukuran, cetak, kemasan, pengiriman, kurang_kirim, salah_kirim, administrasi, pelayanan, lainnya; prioritas rendah/normal/tinggi/kritis.
-- pembayaran: bila ada gambar bukti transfer / struk QRIS, baca nominal (angka rupiah tanpa titik), tanggal (YYYY-MM-DD), bank, nomor referensi, nama pengirim. Jangan mengarang; null bila tidak terbaca.
+- pembayaran: isi objek pembayaran HANYA bila customer mengirim / mengonfirmasi bukti bayar (bukan saat baru bertanya rekening). Bila ada gambar bukti transfer / struk QRIS, baca nominal (angka rupiah tanpa titik), tanggal (YYYY-MM-DD), bank, nomor referensi, nama pengirim. Jangan mengarang; null bila tidak terbaca.
 - status_order: jawab HANYA dari data Accurate yang diberikan (SO & faktur). Bila tidak ada datanya, katakan akan dicek tim.
 - balasan: jawaban singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
+- kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
 - perlu_manusia: true bila pertanyaan di luar data (harga, nego, hal sensitif) atau customer marah.
-${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}${s.info_pembayaran ? `Info pembayaran (rekening / QRIS): ${s.info_pembayaran}\n` : ''}`
+${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.`
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -288,6 +331,7 @@ const SCHEMA = {
     order: { type: 'OBJECT', nullable: true, properties: { nomor: { type: 'STRING', nullable: true }, pertanyaan: { type: 'STRING', nullable: true } } },
     pembayaran: { type: 'OBJECT', nullable: true, properties: { nominal: { type: 'NUMBER', nullable: true }, tanggal: { type: 'STRING', nullable: true }, bank: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, pengirim: { type: 'STRING', nullable: true } } },
     balasan: { type: 'STRING', nullable: true },
+    kirim_rekening: { type: 'BOOLEAN', nullable: true },
     perlu_manusia: { type: 'BOOLEAN' },
   },
   required: ['label', 'perlu_manusia'],
@@ -419,7 +463,8 @@ export async function processInbound(contactId: number, messageId: number) {
   } else if (ai.label === 'status_order') {
     const nomor = await nextTicketNumber()
     await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'order', judul: `Tanya order${ai.order?.nomor ? ` ${ai.order.nomor}` : ''}: ${who}`.slice(0, 200), detail: ai.order?.pertanyaan ?? m.teks ?? null, status: ai.perlu_manusia ? 'baru' : 'selesai' }])
-  } else if (ai.label === 'pembayaran') {
+  } else if (ai.label === 'pembayaran' && (m.media || (typeof ai.pembayaran?.nominal === 'number' && ai.pembayaran.nominal > 0))) {
+    // Hanya bukti / konfirmasi bayar yang dicatat untuk diverifikasi (bukan sekadar tanya rekening)
     const b = ai.pembayaran ?? {}
     const nominal = typeof b.nominal === 'number' && b.nominal > 0 ? b.nominal : null
     const match = await matchInvoice(nominal, c.customer_id ? Number(c.customer_id) : null)
@@ -438,6 +483,10 @@ export async function processInbound(contactId: number, messageId: number) {
   if (ai.perlu_manusia) await notifyUsers(it, 'Chat WhatsApp perlu dibalas tim', `${who}: ${String(m.teks ?? '[gambar]').slice(0, 120)}`, `wa:human:${messageId}`)
   if (c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim() && !ai.perlu_manusia) {
     await sendToContact(contactId, ai.balasan.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
+    if (ai.kirim_rekening) {
+      const jenis = await rekeningFor(c.customer_id ? Number(c.customer_id) : null)
+      await sendRekening(contactId, jenis, 'ai', null).catch((e) => console.error('[wa-agent] rekening', (e as Error).message))
+    }
   }
 }
 

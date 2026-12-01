@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { contactName, loadContact, requireWaAgent, sendToContact, WA_LABELS } from '@/lib/wa-agent'
+import { contactName, isRekening, loadContact, REKENING, requireWaAgent, sendRekening, sendToContact, WA_LABELS } from '@/lib/wa-agent'
 
 type Ctx = { params: Promise<{ id: string }> }
 const contactId = async (ctx: Ctx) => int((await ctx.params).id) ?? fail(404, 'Kontak tidak ditemukan.')
@@ -33,12 +33,17 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   })
 })
 
-// Kirim pesan manual: { text }
+// Kirim pesan manual: { text }, atau { rekening: 'ppn' | 'nonppn' } untuk mengirim rekening + QRIS
 export const POST = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireWaAgent(user)
   const id = await contactId(ctx)
-  const text = str((await readJson(request)).text, 4000) || fail(400, 'Tulis pesan dulu.')
+  const b = await readJson(request)
+  if (isRekening(b.rekening)) {
+    await sendRekening(id, b.rekening, 'manual', user.id)
+    return NextResponse.json({ ok: true, toast: `Rekening ${REKENING[b.rekening]} terkirim.` })
+  }
+  const text = str(b.text, 4000) || fail(400, 'Tulis pesan dulu.')
   await sendToContact(id, text, 'manual', user.id)
   return NextResponse.json({ ok: true })
 })

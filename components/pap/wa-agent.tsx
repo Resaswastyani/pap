@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bot, CalendarClock, Copy, CreditCard, Link2, LogOut, Megaphone, MessageCircle, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, X } from 'lucide-react'
+import { Bot, CalendarClock, Copy, CreditCard, Link2, LogOut, Megaphone, MessageCircle, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, Trash2, Upload, X } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
 
@@ -141,6 +141,11 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
   async function patch(body: Record<string, unknown>) {
     try { await api(`/api/wa/contacts/${id}`, { method: 'PATCH', json: body }); await load(); onChanged() } catch (e) { setError((e as Error).message) }
   }
+  async function sendRekening(rekening: 'ppn' | 'nonppn') {
+    if (!(await confirmDialog({ title: `Kirim rekening ${rekening === 'ppn' ? 'PPN' : 'Non PPN'}?`, message: 'Info rekening dan gambar QRIS dikirim ke chat ini.', confirmLabel: 'Kirim' }))) return
+    setBusy(true)
+    try { await api(`/api/wa/contacts/${id}`, { method: 'POST', json: { rekening } }); await load(); onChanged() } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
   async function send(e: React.FormEvent) {
     e.preventDefault()
     if (!text.trim()) return
@@ -189,7 +194,11 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
       <form className="pap-wa-send" onSubmit={send}>
         <textarea className="pap-input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={c.opt_out ? 'Kontak ini memilih berhenti (STOP) dari broadcast; balasan biasa tetap bisa.' : 'Tulis balasan...'}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit() } }} />
-        <button className="pap-primary-button" disabled={busy || !text.trim()}><Send /> {busy ? 'Mengirim...' : 'Kirim'}</button>
+        <div className="pap-wa-send-actions">
+          <button className="pap-primary-button" disabled={busy || !text.trim()}><Send /> {busy ? 'Mengirim...' : 'Kirim'}</button>
+          <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('ppn')} title="Kirim rekening & QRIS PPN"><CreditCard /> Rek. PPN</button>
+          <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('nonppn')} title="Kirim rekening & QRIS Non PPN"><CreditCard /> Rek. Non PPN</button>
+        </div>
       </form>
     </div>
   )
@@ -480,7 +489,7 @@ function LinkForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose: () 
 // ---------- Koneksi & pengaturan ----------
 type NumberRow = WaNum & { connection: string; qr: string | null; me: { phone: string | null; name: string | null } | null }
 type NumbersRes = { configured: boolean; error: string | null; items: NumberRow[] }
-type SettingsRes = { settings: { default_sales_id: number | null; info_pembayaran: string; info_perusahaan: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
+type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
 const CONN: Record<string, string> = { open: 'Tersambung', qr: 'Menunggu scan QR', connecting: 'Menyambungkan...', logged_out: 'Perangkat dilepas, scan QR baru', unreachable: 'Gateway tidak bisa dihubungi', off: 'Gateway belum dikonfigurasi', nonaktif: 'Nonaktif' }
 function Koneksi({ onNumbers }: { onNumbers: () => void }) {
   const [nums, setNums] = useState<NumbersRes | null>(null)
@@ -529,12 +538,62 @@ function Koneksi({ onNumbers }: { onNumbers: () => void }) {
               </Field>
               <Field label="Jeda broadcast (detik per pesan)"><input className="pap-input" inputMode="numeric" value={form.broadcast_jeda_detik} onChange={(e) => setForm({ ...form, broadcast_jeda_detik: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></Field>
             </div>
-            <Field label="Info pembayaran (rekening BCA / QRIS) untuk jawaban AI" full><textarea className="pap-input" rows={2} maxLength={1000} value={form.info_pembayaran} onChange={(e) => setForm({ ...form, info_pembayaran: e.target.value })} placeholder="mis. Transfer ke BCA 123xxxx a.n. PT Pandawa Amerta Packindo, atau scan QRIS yang kami kirim" /></Field>
+            <p className="pap-muted">Saat customer menanyakan cara bayar / rekening / QRIS, AI mengirim rekening yang sesuai faktur Accurate customer itu (faktur ber-PPN → rekening PPN). Bila belum bisa dipastikan, keduanya dikirim.</p>
+            <div className="pap-wa-rekening">
+              <RekeningBox jenis="ppn" value={form.bayar_ppn} onChange={(v) => setForm({ ...form, bayar_ppn: v })} />
+              <RekeningBox jenis="nonppn" value={form.bayar_nonppn} onChange={(v) => setForm({ ...form, bayar_nonppn: v })} />
+            </div>
             <Field label="Info perusahaan untuk jawaban AI (jam kerja, alamat, produk)" full><textarea className="pap-input" rows={3} maxLength={2000} value={form.info_perusahaan} onChange={(e) => setForm({ ...form, info_perusahaan: e.target.value })} /></Field>
             <div className="pap-inline-actions"><span className="pap-spacer" /><button type="button" className="pap-primary-button" disabled={busy} onClick={save}>{busy ? 'Menyimpan...' : 'Simpan pengaturan'}</button></div>
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// Rekening PPN / Non PPN: teks rekening + gambar QRIS (diunggah langsung, terpisah dari tombol Simpan pengaturan)
+function RekeningBox({ jenis, value, onChange }: { jenis: 'ppn' | 'nonppn'; value: string; onChange: (v: string) => void }) {
+  const label = jenis === 'ppn' ? 'PPN' : 'Non PPN'
+  const [ver, setVer] = useState(0)
+  const [has, setHas] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const src = `/api/wa/qris/${jenis}?v=${ver}`
+  async function upload(file: File | undefined) {
+    if (!file) return
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError('QRIS harus gambar JPG / PNG / WEBP.'); return }
+    if (file.size > 3 * 1024 * 1024) { setError('Ukuran gambar QRIS maksimal 3 MB.'); return }
+    setBusy(true)
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader()
+        r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
+        r.onerror = () => reject(new Error('Gagal membaca file.'))
+        r.readAsDataURL(file)
+      })
+      await api(`/api/wa/qris/${jenis}`, { method: 'PUT', json: { mime: file.type, base64 } })
+      setHas(null); setVer((x) => x + 1); setError('')
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  async function remove() {
+    if (!(await confirmDialog({ title: `Hapus QRIS ${label}?`, message: 'Gambar QRIS ini tidak dikirim lagi ke customer.', confirmLabel: 'Hapus', tone: 'danger' }))) return
+    try { await api(`/api/wa/qris/${jenis}`, { method: 'DELETE' }); setHas(false); setVer((x) => x + 1) } catch (e) { setError((e as Error).message) }
+  }
+  return (
+    <div className="pap-wa-rek">
+      <b>Rekening {label}</b>
+      {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+      <Field label="Info rekening" full><textarea className="pap-input" rows={3} maxLength={1000} value={value} onChange={(e) => onChange(e.target.value)} placeholder={`mis. BCA 123xxxx a.n. PT Pandawa Amerta Packindo (${label})`} /></Field>
+      <div className="pap-wa-rek-qris">
+        {/* aislop-ignore-next-line next/no-img-element -- QRIS privat lewat API (bukan aset statis) */}
+        {has !== false && <img key={ver} src={src} alt={`QRIS ${label}`} onLoad={() => setHas(true)} onError={() => setHas(false)} style={has ? undefined : { display: 'none' }} />}
+        {has === false && <span className="pap-muted">Belum ada gambar QRIS.</span>}
+        <div className="pap-inline-actions">
+          <label className="pap-btn"><Upload /> {busy ? 'Mengunggah...' : has ? 'Ganti QRIS' : 'Unggah QRIS'}<input type="file" hidden accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} /></label>
+          {has && <button type="button" className="pap-btn danger" onClick={remove}><Trash2 /> Hapus</button>}
+        </div>
+      </div>
     </div>
   )
 }

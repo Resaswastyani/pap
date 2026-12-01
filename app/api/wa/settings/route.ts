@@ -14,7 +14,7 @@ export const GET = handle(async () => {
   return NextResponse.json({ settings: s, sales, ai: !!process.env.GEMINI_API_KEY })
 })
 
-// { default_sales_id, info_pembayaran, info_perusahaan, broadcast_jeda_detik } — balas otomatis & sales diatur per nomor (/api/wa/numbers)
+// { default_sales_id, bayar_ppn, bayar_nonppn, info_perusahaan, broadcast_jeda_detik } — balas otomatis & sales diatur per nomor (/api/wa/numbers)
 export const PUT = handle(async (request: Request) => {
   const user = await requireUser()
   requireWaAgent(user)
@@ -23,7 +23,8 @@ export const PUT = handle(async (request: Request) => {
     const id = await readSalesId(b.default_sales_id)
     await saveSetting('default_sales_id', id ? String(id) : null)
   }
-  if ('info_pembayaran' in b) await saveSetting('info_pembayaran', str(b.info_pembayaran, 1000) || null)
+  if ('bayar_ppn' in b) await saveSetting('bayar_ppn', str(b.bayar_ppn, 1000) || null)
+  if ('bayar_nonppn' in b) await saveSetting('bayar_nonppn', str(b.bayar_nonppn, 1000) || null)
   if ('info_perusahaan' in b) await saveSetting('info_perusahaan', str(b.info_perusahaan, 2000) || null)
   if ('broadcast_jeda_detik' in b) await saveSetting('broadcast_jeda_detik', String(Math.min(600, Math.max(8, int(b.broadcast_jeda_detik) ?? 20))))
   await logActivity(request, user, { module: 'AI Agent WhatsApp', action: 'update', entity: { type: 'wa_settings', id: 0, label: 'Pengaturan' }, description: 'Mengubah pengaturan AI Agent WhatsApp' })
