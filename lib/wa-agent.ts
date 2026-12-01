@@ -54,6 +54,8 @@ export async function getSettings() {
     bayar_nonppn: m.get('bayar_nonppn') ?? m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
     batas_ukuran: m.get('batas_ukuran') || BATAS_UKURAN_DEFAULT,
+    // Ada info rekening / QRIS yang bisa dikirim otomatis?
+    rekening_ada: ['bayar_ppn', 'bayar_nonppn', 'bayar_ppn_qris', 'bayar_nonppn_qris', 'info_pembayaran'].some((k) => !!m.get(k)?.trim()),
     broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
     nomor_uji: m.get('nomor_uji') ?? '', // nomor terakhir untuk "Kirim uji" broadcast
   }
@@ -405,7 +407,7 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - HARGA dari penawaran_harga (menu Quotation PAP untuk customer ini): bila customer menanyakan harga produk yang ADA di penawaran itu (jenis / ukuran / tebal cocok), jawab dengan harga satuan dari penawaran + keterangan PPN + nomor penawaran, mis. "Untuk PP Kantong uk. 30 x 40 x 06 sesuai penawaran QT-2611-0011 harganya Rp 32.000 / kg belum termasuk PPN 11% ya Bu". Bila penawaran sudah lewat masa berlaku, sebutkan harga itu sebagai harga penawaran sebelumnya dan bilang akan dikonfirmasi ulang ke tim. Ini BUKAN perlu_manusia. Jangan memberi harga untuk produk / ukuran yang tidak ada di penawaran, jangan menghitung harga sendiri, jangan menyebut HPP.
 - perlu_manusia: true HANYA bila customer minta harga yang tidak ada di penawaran_harga, minta penawaran baru, nego / diskon, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
-${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.
+${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.${s.rekening_ada ? '' : ' Info rekening & QRIS BELUM diisi di sistem. HANYA untuk pesan yang menanyakan rekening / cara bayar / QRIS: kirim_rekening false, perlu_manusia true, balas bahwa tim akan segera mengirimkan info pembayarannya (jangan bilang "dikirim di pesan berikutnya"). Pesan lain tidak terpengaruh aturan ini.'}
 
 BATAS UKURAN PRODUKSI PAP (lebar & ketebalan yang bisa dibuat):
 ${s.batas_ukuran}
@@ -429,7 +431,7 @@ const SCHEMA = {
     kirim_rekening: { type: 'BOOLEAN', nullable: true },
     perlu_manusia: { type: 'BOOLEAN' },
   },
-  required: ['label', 'perlu_manusia'],
+  required: ['label', 'balasan', 'perlu_manusia'],
 }
 
 // Model berurutan (flash -> flash-lite yang kuotanya terpisah); bila semua sibuk / kuota habis (429, 5xx), diulang dengan jeda: 0 s, 3 s, 8 s
@@ -522,7 +524,13 @@ export async function processInbound(contactId: number, messageId: number, retry
   const c = await loadContact(contactId)
   const [[m]] = await db.query<Row[]>('SELECT id, teks, media_mime, media_nama, media FROM wa_messages WHERE id = ?', [messageId])
   if (!m) return
-  const ai = await askGemini(SYSTEM(settings, nowWib()), await aiInput(c, m))
+  const input = await aiInput(c, m)
+  let ai = await askGemini(SYSTEM(settings, nowWib()), input)
+  // Model (terutama lite) kadang mengosongkan balasan: minta ulang sekali dengan penegasan
+  if (ai && !ai.balasan?.trim()) {
+    const again = await askGemini(SYSTEM(settings, nowWib()), [...input, { text: 'PENTING: kolom balasan WAJIB diisi kalimat balasan untuk customer.' }])
+    if (again?.balasan?.trim()) ai = again
+  }
   if (!ai) {
     // Dicatat untuk dicoba ulang (lihat retryPending); pemberitahuan & balasan cadangan hanya saat pertama gagal
     await db.query("UPDATE wa_messages SET ai_json = JSON_OBJECT('ai_gagal', COALESCE(JSON_VALUE(ai_json, '$.ai_gagal'), 0) + 1) WHERE id = ?", [messageId])
@@ -634,16 +642,19 @@ async function aiUnavailable(c: Row, messageId: number) {
   if (!sent) await sendToContact(Number(c.id), AI_DOWN_REPLY, 'ai', null).catch((e) => console.error('[wa-agent] balas cadangan', (e as Error).message))
 }
 
-// AI menandai perlu tim tetapi lupa menulis balasan: pakai balasan penahan standar agar customer tetap dijawab
+// AI tetap tidak menulis balasan (setelah diminta ulang): pakai balasan penahan standar agar customer tetap dijawab
 const HOLD_REPLY = 'Baik Kak, untuk hal tersebut kami cek dulu ke tim terkait ya. Mohon ditunggu sebentar, segera kami kabari 🙏🏻'
 async function autoReply(c: Row, ai: AiResult, contactId: number) {
   if (!(await canAutoReply(c))) return
-  const reply = ai.balasan?.trim() || (ai.perlu_manusia ? HOLD_REPLY : '')
+  const reply = ai.balasan?.trim() || HOLD_REPLY
   if (reply) {
     await sendToContact(contactId, reply.slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
     if (ai.kirim_rekening && !ai.perlu_manusia) {
       const jenis = await rekeningFor(c.customer_id ? Number(c.customer_id) : null)
-      await sendRekening(contactId, jenis, 'ai', null).catch((e) => console.error('[wa-agent] rekening', (e as Error).message))
+      await sendRekening(contactId, jenis, 'ai', null).catch(async (e) => {
+        console.error('[wa-agent] rekening', (e as Error).message)
+        await notifyUsers(await itUsers(), 'Info rekening gagal dikirim otomatis', `${contactName(c)}: ${(e as Error).message}`, `wa:rek:${contactId}:${Date.now()}`)
+      })
     }
   }
 }
