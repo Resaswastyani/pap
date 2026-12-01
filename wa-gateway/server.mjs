@@ -210,6 +210,13 @@ async function sync() {
   for (const id of want) if (!sessions.has(id)) startSession(id)
   for (const id of Array.from(sessions.keys())) if (!want.has(id)) await stopSession(id)
 }
+// Minta SIMPAP memproses ulang pesan yang gagal diproses AI (kuota / server AI sibuk)
+async function retryLoop() {
+  for (;;) {
+    await sleep(120_000)
+    await simpap('/api/wa/retry', {}).catch((e) => logger.warn({ e: e.message }, 'retry AI'))
+  }
+}
 async function syncLoop() {
   for (;;) {
     try { await sync() } catch (e) { logger.warn({ e: e.message }, 'sync nomor') }
@@ -257,3 +264,4 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => console.log(`wa-gateway di 127.0.0.1:${PORT} -> ${SIMPAP_URL}`))
 
 migrateLegacyAuth().catch((e) => console.error('migrasi sesi', e)).finally(syncLoop)
+retryLoop()

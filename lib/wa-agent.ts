@@ -378,11 +378,12 @@ const SCHEMA = {
   required: ['label', 'perlu_manusia'],
 }
 
-// Model berurutan; bila semua sibuk / kuota habis (429, 5xx), diulang dengan jeda: 0 s, 5 s, 20 s
+// Model berurutan (flash -> flash-lite yang kuotanya terpisah); bila semua sibuk / kuota habis (429, 5xx), diulang dengan jeda: 0 s, 3 s, 8 s
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const deadModels = new Set<string>()
 async function askGemini(system: string, parts: Record<string, unknown>[]): Promise<AiResult | null> {
   if (!process.env.GEMINI_API_KEY) return null
-  for (const wait of [0, 5_000, 20_000]) {
+  for (const wait of [0, 3_000, 8_000]) {
     if (wait) await sleep(wait)
     const out = await askGeminiOnce(system, parts)
     if (out) return out
@@ -391,8 +392,12 @@ async function askGemini(system: string, parts: Record<string, unknown>[]): Prom
 }
 async function askGeminiOnce(system: string, parts: Record<string, unknown>[]): Promise<AiResult | null> {
   const key = process.env.GEMINI_API_KEY!
-  const models = new Set([process.env.GEMINI_MODEL || 'gemini-3.5-flash', process.env.GEMINI_FALLBACK_MODEL || 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-latest'])
+  const models = new Set([
+    process.env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.5-flash-lite', process.env.GEMINI_FALLBACK_MODEL || 'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite-preview', 'gemini-flash-lite-latest',
+  ])
   for (const model of models) {
+    if (deadModels.has(model)) continue
     // aislop-ignore-next-line hardcoded-url -- endpoint resmi Gemini (sama dengan PAP AI)
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -402,9 +407,13 @@ async function askGeminiOnce(system: string, parts: Record<string, unknown>[]): 
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 },
       }),
-      signal: AbortSignal.timeout(40_000),
+      signal: AbortSignal.timeout(20_000),
     }).catch(() => null)
-    if (!res?.ok) { console.error('[wa-agent] Gemini', model, res?.status); continue }
+    if (!res?.ok) {
+      console.error('[wa-agent] Gemini', model, res?.status ?? 'timeout')
+      if (res?.status === 404) deadModels.add(model) // model tidak tersedia untuk API key ini
+      continue
+    }
     const json = (await res.json().catch(() => ({}))) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
     const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
     try {
@@ -454,13 +463,18 @@ async function ensureProspect(c: Row, ai: AiResult, salesId: number) {
 }
 
 // Proses pesan masuk dengan AI: label, tiket / janji temu / komplain / pembayaran, balasan otomatis (bila aktif)
-export async function processInbound(contactId: number, messageId: number) {
+export async function processInbound(contactId: number, messageId: number, retry = false) {
   const settings = await getSettings()
   const c = await loadContact(contactId)
   const [[m]] = await db.query<Row[]>('SELECT id, teks, media_mime, media_nama, media FROM wa_messages WHERE id = ?', [messageId])
   if (!m) return
   const ai = await askGemini(SYSTEM(settings, nowWib()), await aiInput(c, m))
-  if (!ai) return aiUnavailable(c, messageId)
+  if (!ai) {
+    // Dicatat untuk dicoba ulang (lihat retryPending); pemberitahuan & balasan cadangan hanya saat pertama gagal
+    await db.query("UPDATE wa_messages SET ai_json = JSON_OBJECT('ai_gagal', COALESCE(JSON_VALUE(ai_json, '$.ai_gagal'), 0) + 1) WHERE id = ?", [messageId])
+    if (!retry) await aiUnavailable(c, messageId)
+    return
+  }
 
   await db.query('UPDATE wa_messages SET label = ?, ai_json = ? WHERE id = ?', [ai.label, JSON.stringify(ai).slice(0, 60000), messageId])
   // Label kontak mengikuti pesan masuk terbaru (pesan lama yang selesai diproses belakangan tidak menimpa)
@@ -546,6 +560,18 @@ async function canAutoReply(c: Row) {
 // AI tidak tersedia (kuota / server Gemini sibuk setelah dicoba ulang): tim diberi tahu, customer diberi balasan singkat
 // (paling sering sekali per 15 menit per kontak) agar tidak dibiarkan tanpa jawaban.
 const AI_DOWN_REPLY = 'Baik Kak, pesannya sudah kami terima. Mohon ditunggu sebentar ya, segera kami bantu 🙏🏻'
+// Pesan masuk yang gagal diproses AI (kuota / server sibuk) dicoba ulang tiap 2 menit oleh gateway, maks 6x dalam 2 jam.
+// Bila berhasil: label, tiket (mis. Kendala Customer) terbentuk dan customer menerima jawaban sebenarnya.
+export async function retryPending() {
+  const [rows] = await db.query<Row[]>(
+    `SELECT id, contact_id FROM wa_messages WHERE arah = 'in' AND sumber = 'customer' AND label IS NULL AND created_at > NOW() - INTERVAL 2 HOUR
+     AND (JSON_VALUE(ai_json, '$.ai_gagal') < 6 OR (ai_json IS NULL AND created_at < NOW() - INTERVAL 3 MINUTE))
+     AND created_at < NOW() - INTERVAL 1 MINUTE ORDER BY id LIMIT 5`,
+  )
+  for (const r of rows) await processInbound(Number(r.contact_id), Number(r.id), true)
+  return rows.length
+}
+
 async function aiUnavailable(c: Row, messageId: number) {
   const it = await itUsers()
   await notifyUsers(it, 'AI sedang tidak tersedia, chat perlu dibalas tim', `${contactName(c)} (via ${c.number_nama ?? 'WhatsApp'})`, `wa:aidown:${messageId}`)
