@@ -378,11 +378,21 @@ const SCHEMA = {
   required: ['label', 'perlu_manusia'],
 }
 
+// Model berurutan; bila semua sibuk / kuota habis (429, 5xx), diulang dengan jeda: 0 s, 5 s, 20 s
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function askGemini(system: string, parts: Record<string, unknown>[]): Promise<AiResult | null> {
-  const key = process.env.GEMINI_API_KEY
-  if (!key) return null
-  const models = [process.env.GEMINI_MODEL || 'gemini-3.5-flash', process.env.GEMINI_FALLBACK_MODEL || 'gemini-3-flash-preview']
-  for (const model of [...new Set(models)]) {
+  if (!process.env.GEMINI_API_KEY) return null
+  for (const wait of [0, 5_000, 20_000]) {
+    if (wait) await sleep(wait)
+    const out = await askGeminiOnce(system, parts)
+    if (out) return out
+  }
+  return null
+}
+async function askGeminiOnce(system: string, parts: Record<string, unknown>[]): Promise<AiResult | null> {
+  const key = process.env.GEMINI_API_KEY!
+  const models = new Set([process.env.GEMINI_MODEL || 'gemini-3.5-flash', process.env.GEMINI_FALLBACK_MODEL || 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-latest'])
+  for (const model of models) {
     // aislop-ignore-next-line hardcoded-url -- endpoint resmi Gemini (sama dengan PAP AI)
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -450,7 +460,7 @@ export async function processInbound(contactId: number, messageId: number) {
   const [[m]] = await db.query<Row[]>('SELECT id, teks, media_mime, media_nama, media FROM wa_messages WHERE id = ?', [messageId])
   if (!m) return
   const ai = await askGemini(SYSTEM(settings, nowWib()), await aiInput(c, m))
-  if (!ai) return
+  if (!ai) return aiUnavailable(c, messageId)
 
   await db.query('UPDATE wa_messages SET label = ?, ai_json = ? WHERE id = ?', [ai.label, JSON.stringify(ai).slice(0, 60000), messageId])
   // Label kontak mengikuti pesan masuk terbaru (pesan lama yang selesai diproses belakangan tidak menimpa)
@@ -525,11 +535,28 @@ export async function processInbound(contactId: number, messageId: number) {
 // Balasan otomatis: setiap pesan customer dibalas bila diaktifkan untuk nomornya dan AI tidak dijeda untuk kontak ini.
 // Perlu manusia (harga, nego, kepastian stok / kirim, marah): tim diberi notifikasi; AI mengirim balasan penahan
 // yang menyesuaikan percakapan ("akan dibantu tim", tanpa janji harga). Tim bisa menekan Jeda AI untuk mengambil alih.
+// Boleh membalas otomatis: aktif untuk nomornya, AI tidak dijeda, bukan opt-out,
+// dan tim tidak sedang membalas sendiri (dari HP / inbox) dalam 3 menit terakhir (AI tidak ikut menyela)
+async function canAutoReply(c: Row) {
+  if (!c.number_auto_reply || c.ai_paused || c.opt_out) return false
+  const [[team]] = await db.query<Row[]>("SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'out' AND sumber IN ('hp', 'manual') AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [c.id])
+  return !team
+}
+
+// AI tidak tersedia (kuota / server Gemini sibuk setelah dicoba ulang): tim diberi tahu, customer diberi balasan singkat
+// (paling sering sekali per 15 menit per kontak) agar tidak dibiarkan tanpa jawaban.
+const AI_DOWN_REPLY = 'Baik Kak, pesannya sudah kami terima. Mohon ditunggu sebentar ya, segera kami bantu 🙏🏻'
+async function aiUnavailable(c: Row, messageId: number) {
+  const it = await itUsers()
+  await notifyUsers(it, 'AI sedang tidak tersedia, chat perlu dibalas tim', `${contactName(c)} (via ${c.number_nama ?? 'WhatsApp'})`, `wa:aidown:${messageId}`)
+  if (!(await canAutoReply(c))) return
+  const [[sent]] = await db.query<Row[]>("SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'out' AND teks = ? AND created_at > NOW() - INTERVAL 15 MINUTE LIMIT 1", [c.id, AI_DOWN_REPLY])
+  if (!sent) await sendToContact(Number(c.id), AI_DOWN_REPLY, 'ai', null).catch((e) => console.error('[wa-agent] balas cadangan', (e as Error).message))
+}
+
 async function autoReply(c: Row, ai: AiResult, contactId: number) {
-  // Tim sedang membalas sendiri (dari HP / inbox) dalam 3 menit terakhir: AI tidak ikut menyela
-  const [[team]] = await db.query<Row[]>("SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'out' AND sumber IN ('hp', 'manual') AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [contactId])
-  if (team) return
-  if (c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim()) {
+  if (!(await canAutoReply(c))) return
+  if (ai.balasan?.trim()) {
     await sendToContact(contactId, ai.balasan!.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
     if (ai.kirim_rekening && !ai.perlu_manusia) {
       const jenis = await rekeningFor(c.customer_id ? Number(c.customer_id) : null)
