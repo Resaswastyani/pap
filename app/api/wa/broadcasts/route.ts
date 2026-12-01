@@ -3,13 +3,13 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { loadNumber, requireWaAgent, WA_LABELS } from '@/lib/wa-agent'
+import { loadNumber, readMedia, requireWaAgent, WA_LABELS } from '@/lib/wa-agent'
 
 export const GET = handle(async () => {
   const user = await requireUser()
   requireWaAgent(user)
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT b.id, b.number_id, n.nama AS number_nama, b.nama, b.pesan, b.target, b.status, b.total, b.terkirim, b.gagal, DATE_FORMAT(b.created_at, '%Y-%m-%d %H:%i') AS created_at,
+    `SELECT b.id, b.number_id, n.nama AS number_nama, b.nama, b.pesan, b.lampiran_nama, b.lampiran_mime, b.target, b.status, b.total, b.terkirim, b.gagal, DATE_FORMAT(b.created_at, '%Y-%m-%d %H:%i') AS created_at,
        DATE_FORMAT(b.started_at, '%Y-%m-%d %H:%i') AS started_at, DATE_FORMAT(b.finished_at, '%Y-%m-%d %H:%i') AS finished_at, u.name AS created_name
      FROM wa_broadcasts b JOIN wa_numbers n ON n.id = b.number_id LEFT JOIN users u ON u.id = b.created_by ORDER BY b.id DESC LIMIT 100`,
   )
@@ -17,7 +17,7 @@ export const GET = handle(async () => {
 })
 
 // Buat broadcast (draft) dari satu nomor. Penerima: kontak nomor itu yang pernah chat (bukan opt-out), opsional per label / sumber UTM / hanya customer.
-// { number_id, nama, pesan, label?, utm_source?, hanya_customer?, preview?: true (hanya hitung penerima) }
+// { number_id, nama, pesan, lampiran?: { name, mime, base64 }, label?, utm_source?, hanya_customer?, preview?: true (hanya hitung penerima) }
 export const POST = handle(async (request: Request) => {
   const user = await requireUser()
   requireWaAgent(user)
@@ -36,9 +36,12 @@ export const POST = handle(async (request: Request) => {
   const [ids] = await db.query<RowDataPacket[]>(`SELECT w.id FROM wa_contacts w WHERE ${where.join(' AND ')} LIMIT 2000`, args)
   if (b.preview === true) return NextResponse.json({ total: ids.length })
   const nama = str(b.nama, 150) || fail(400, 'Isi nama broadcast.')
-  const pesan = str(b.pesan, 3000) || fail(400, 'Tulis pesan broadcast.')
+  const lampiran = readMedia(b.lampiran)
+  const pesan = str(b.pesan, 3000) || (lampiran ? '' : fail(400, 'Tulis pesan broadcast atau lampirkan file.'))
   if (!ids.length) fail(400, 'Tidak ada penerima yang cocok.')
-  const [res] = await db.query<ResultSetHeader>('INSERT INTO wa_broadcasts SET ?', [{ number_id: number.id, nama, pesan, target: JSON.stringify(target), total: ids.length, created_by: user.id }])
+  const [res] = await db.query<ResultSetHeader>('INSERT INTO wa_broadcasts SET ?', [{
+    number_id: number.id, nama, pesan, target: JSON.stringify(target),
+    lampiran_nama: lampiran ? lampiran.name || 'lampiran' : null, lampiran_mime: lampiran?.mime ?? null, lampiran: lampiran ? Buffer.from(lampiran.base64, 'base64') : null, total: ids.length, created_by: user.id }])
   await db.query('INSERT IGNORE INTO wa_broadcast_recipients (broadcast_id, contact_id) VALUES ?', [ids.map((r) => [res.insertId, r.id])])
   await logActivity(request, user, { module: 'AI Agent WhatsApp', action: 'create', entity: { type: 'wa_broadcast', id: res.insertId, label: nama }, description: `Membuat broadcast WhatsApp "${nama}" dari ${number.nama} (${ids.length} penerima)` })
   return NextResponse.json({ ok: true, id: res.insertId, toast: `Broadcast "${nama}" dibuat (${ids.length} penerima). Klik Mulai untuk mengirim.` })

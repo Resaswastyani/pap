@@ -3,12 +3,20 @@ import { fail, handle, int, requireUser } from '@/lib/api'
 import { db } from '@/lib/db'
 import { requireWaAgent } from '@/lib/wa-agent'
 
-// Gambar pesan WhatsApp (mis. bukti transfer) untuk tim IT
-export const GET = handle(async (_request: Request, ctx: { params: Promise<{ id: string }> }) => {
+// Gambar / file pesan WhatsApp (mis. bukti transfer, lampiran) untuk tim IT. ?download=1 untuk mengunduh
+export const GET = handle(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const user = await requireUser()
   requireWaAgent(user)
   const id = int((await ctx.params).id) ?? fail(404, 'Gambar tidak ditemukan.')
-  const [[m]] = await db.query<RowDataPacket[]>('SELECT media, media_mime FROM wa_messages WHERE id = ? AND media IS NOT NULL', [id])
+  const [[m]] = await db.query<RowDataPacket[]>('SELECT media, media_mime, media_nama FROM wa_messages WHERE id = ? AND media IS NOT NULL', [id])
   if (!m) fail(404, 'Gambar tidak ditemukan.')
-  return new Response(new Uint8Array(m!.media as Buffer), { headers: { 'content-type': String(m!.media_mime ?? 'application/octet-stream'), 'cache-control': 'private, max-age=3600' } })
+  const mime = String(m!.media_mime ?? 'application/octet-stream')
+  const inline = /^(image\/|video\/|audio\/|application\/pdf$)/.test(mime) && new URL(request.url).searchParams.get('download') !== '1'
+  const name = String(m!.media_nama ?? 'lampiran')
+  return new Response(new Uint8Array(m!.media as Buffer), {
+    headers: {
+      'content-type': mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
+    },
+  })
 })

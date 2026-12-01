@@ -64,6 +64,19 @@ export const REKENING = { ppn: 'PPN', nonppn: 'Non PPN' } as const
 export type Rekening = keyof typeof REKENING
 export const isRekening = (v: unknown): v is Rekening => v === 'ppn' || v === 'nonppn'
 type Qris = { mime: string; base64: string }
+// Lampiran file pesan (semua format), maks 15 MB
+export type WaMedia = { mime: string; base64: string; name?: string | null }
+export const MEDIA_MAX = 15 * 1024 * 1024
+export function readMedia(v: unknown): WaMedia | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  const base64 = typeof o.base64 === 'string' ? o.base64 : ''
+  if (!base64) return null
+  if (Buffer.byteLength(base64, 'base64') > MEDIA_MAX) fail(400, 'Ukuran lampiran maksimal 15 MB.')
+  const mime = (typeof o.mime === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(o.mime) ? o.mime : 'application/octet-stream').slice(0, 150)
+  const name = typeof o.name === 'string' ? o.name.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 255) : null
+  return { mime, base64, name }
+}
 export async function getQris(jenis: Rekening): Promise<Qris | null> {
   const [[r]] = await db.query<Row[]>('SELECT v FROM wa_settings WHERE k = ?', [`bayar_${jenis}_qris`])
   try { return r?.v ? (JSON.parse(String(r.v)) as Qris) : null } catch { return null }
@@ -243,21 +256,21 @@ export async function saveInbound(p: InboundPayload) {
 }
 
 // Kirim pesan ke kontak lewat gateway dan catat di riwayat
-export async function sendToContact(contactId: number, text: string, sumber: 'ai' | 'manual' | 'broadcast', userId: number | null, image?: { mime: string; base64: string } | null) {
+export async function sendToContact(contactId: number, text: string, sumber: 'ai' | 'manual' | 'broadcast', userId: number | null, image?: WaMedia | null) {
   const c = await loadContact(contactId)
   let waId: string | null = null
   let error: string | null = null
   try {
-    const r = await gateway<{ id?: string }>('/send', { n: Number(c.number_id), jid: c.jid, text, image: image ?? undefined })
+    const r = await gateway<{ id?: string }>('/send', { n: Number(c.number_id), jid: c.jid, text, media: image ?? undefined })
     waId = r.id ?? null
   } catch (e) {
     error = (e as Error).message.slice(0, 255)
   }
   await db.query(
-    'INSERT INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media, status, error, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [contactId, waId, 'out', sumber, text, image ? image.mime : null, image ? Buffer.from(image.base64, 'base64') : null, error ? 'gagal' : 'terkirim', error, userId],
+    'INSERT INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media_nama, media, status, error, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [contactId, waId, 'out', sumber, text || null, image ? image.mime : null, image?.name ?? null, image ? Buffer.from(image.base64, 'base64') : null, error ? 'gagal' : 'terkirim', error, userId],
   )
-  await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [preview(text, !!image), contactId])
+  await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [text?.trim() ? preview(text, false) : image ? `[${image.name || 'lampiran'}]` : '', contactId])
   if (error) fail(502, error)
   return waId
 }
@@ -506,7 +519,7 @@ export async function waNumber(numberId: number) {
 // ---------- Broadcast: antrian diambil gateway satu per satu (gateway yang mengatur jeda) ----------
 export async function nextBroadcastItem(numberId: number) {
   const [[r]] = await db.query<Row[]>(
-    `SELECT r.id, r.broadcast_id, r.contact_id, b.pesan, w.jid, w.nama, w.push_name, w.opt_out
+    `SELECT r.id, r.broadcast_id, r.contact_id, b.pesan, b.lampiran_nama, b.lampiran_mime, w.jid, w.nama, w.push_name, w.opt_out
      FROM wa_broadcast_recipients r JOIN wa_broadcasts b ON b.id = r.broadcast_id JOIN wa_contacts w ON w.id = r.contact_id
      WHERE r.status = 'antri' AND b.status = 'berjalan' AND b.number_id = ? ORDER BY r.broadcast_id, r.id LIMIT 1`, [numberId],
   )
@@ -520,8 +533,11 @@ export async function nextBroadcastItem(numberId: number) {
   }
   const nama = String(r.nama || r.push_name || '').trim()
   // {nama} diganti nama kontak; tiap pesan diberi cara berhenti
-  const text = `${String(r.pesan).replace(/\{nama\}/gi, nama || 'Bapak/Ibu')}\n\n_Balas STOP bila tidak ingin menerima info ini._`
-  return { id: Number(r.id), broadcast_id: Number(r.broadcast_id), contact_id: Number(r.contact_id), jid: String(r.jid), text }
+  const body = String(r.pesan ?? '').replace(/\{nama\}/gi, nama || 'Bapak/Ibu').trim()
+  const text = `${body ? `${body}\n\n` : ''}_Balas STOP bila tidak ingin menerima info ini._`
+  // Lampiran tidak ikut di sini; gateway mengambilnya sekali lewat /api/wa/outbox/media/<broadcast_id>
+  const media = r.lampiran_mime ? { mime: String(r.lampiran_mime), name: (r.lampiran_nama as string | null) ?? null } : null
+  return { id: Number(r.id), broadcast_id: Number(r.broadcast_id), contact_id: Number(r.contact_id), jid: String(r.jid), text, media }
 }
 
 export async function broadcastResult(recipientId: number, ok: boolean, waId: string | null, error: string | null) {
@@ -530,8 +546,9 @@ export async function broadcastResult(recipientId: number, ok: boolean, waId: st
   await db.query('UPDATE wa_broadcast_recipients SET status = ?, error = ?, sent_at = NOW() WHERE id = ?', [ok ? 'terkirim' : 'gagal', error?.slice(0, 255) ?? null, recipientId])
   await db.query(`UPDATE wa_broadcasts SET ${ok ? 'terkirim = terkirim + 1' : 'gagal = gagal + 1'} WHERE id = ?`, [r.broadcast_id])
   if (ok) {
-    const [[b]] = await db.query<Row[]>('SELECT pesan FROM wa_broadcasts WHERE id = ?', [r.broadcast_id])
-    await db.query("INSERT IGNORE INTO wa_messages (contact_id, wa_id, arah, sumber, teks, status) VALUES (?, ?, 'out', 'broadcast', ?, 'terkirim')", [r.contact_id, waId, b?.pesan ?? null])
+    const [[b]] = await db.query<Row[]>('SELECT pesan, lampiran_nama, lampiran_mime FROM wa_broadcasts WHERE id = ?', [r.broadcast_id])
+    // Lampiran broadcast tidak disalin ke tiap pesan (hemat ruang); cukup nama file-nya
+    await db.query("INSERT IGNORE INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media_nama, status) VALUES (?, ?, 'out', 'broadcast', ?, ?, ?, 'terkirim')", [r.contact_id, waId, b?.pesan || null, b?.lampiran_mime ?? null, b?.lampiran_nama ?? null])
     await db.query('UPDATE wa_contacts SET last_message_at = NOW() WHERE id = ?', [r.contact_id])
   }
 }

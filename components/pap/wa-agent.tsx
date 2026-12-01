@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bot, CalendarClock, Copy, CreditCard, Link2, LogOut, Megaphone, MessageCircle, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, Trash2, Upload, X } from 'lucide-react'
+import { Bot, CalendarClock, Copy, CreditCard, FileText, Link2, LogOut, Megaphone, MessageCircle, Paperclip, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, X } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
+import { LampiranPicker, pastedFile, RekeningBox, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
 
 // Menu "AI Agent WhatsApp" (khusus divisi IT): inbox + label AI, tiket & janji temu, verifikasi pembayaran, broadcast, link UTM, koneksi.
 const LABELS: Record<string, string> = {
@@ -55,7 +56,7 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
 
 // ---------- Inbox ----------
 type ContactRow = { id: number; number_id: number; number_nama: string; phone: string | null; nama: string | null; push_name: string | null; label: string | null; unread: number; ai_paused: boolean; opt_out: boolean; utm_source: string | null; utm_campaign: string | null; last_message_at: string | null; last_preview: string | null; customer_name: string | null; prospect_name: string | null }
-type Msg = { id: number; arah: 'in' | 'out'; sumber: string; teks: string | null; media_mime: string | null; has_media: boolean; label: string | null; status: string | null; error: string | null; created_at: string; created_name: string | null; ai: Record<string, unknown> | null }
+type Msg = { id: number; arah: 'in' | 'out'; sumber: string; teks: string | null; media_mime: string | null; media_nama: string | null; has_media: boolean; label: string | null; status: string | null; error: string | null; created_at: string; created_name: string | null; ai: Record<string, unknown> | null }
 type Detail = {
   contact: { id: number; number_id: number; number_nama: string; number_phone: string | null; phone: string | null; nama: string | null; push_name: string | null; label: string | null; ai_paused: boolean; opt_out: boolean; customer_name: string | null; prospect_name: string | null; prospect_status: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null; utm_term: string | null; link_nama: string | null; display: string }
   messages: Msg[]; tickets: { id: number; nomor: string; jenis: string; judul: string; status: string; jadwal: string | null }[]
@@ -129,6 +130,7 @@ function Inbox({ focusId, onStat, numbers }: { focusId?: number | null; onStat: 
 function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => void; onClose: () => void }) {
   const [d, setD] = useState<Detail | null>(null)
   const [text, setText] = useState('')
+  const [file, setFile] = useState<Lampiran | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const end = useRef<HTMLDivElement | null>(null)
@@ -148,9 +150,9 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
   }
   async function send(e: React.FormEvent) {
     e.preventDefault()
-    if (!text.trim()) return
+    if (!text.trim() && !file) return
     setBusy(true)
-    try { await api(`/api/wa/contacts/${id}`, { method: 'POST', json: { text }, toast: false }); setText(''); await load(); onChanged() } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await api(`/api/wa/contacts/${id}`, { method: 'POST', json: { text, lampiran: sendable(file) }, toast: false }); setText(''); setFile(null); await load(); onChanged() } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
   if (!d) return error ? <Notice>{error}</Notice> : <div className="pap-empty">Memuat chat...</div>
   const c = d.contact
@@ -179,7 +181,12 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
         {d.messages.map((m) => (
           <div key={m.id} className={`pap-wa-msg ${m.arah} ${m.sumber}`}>
             {/* aislop-ignore-next-line next/no-img-element -- gambar chat privat lewat API (bukan aset statis) */}
-            {m.has_media && <a href={`/api/wa/media/${m.id}`} target="_blank" rel="noreferrer"><img src={`/api/wa/media/${m.id}`} alt="Gambar dari chat" /></a>}
+            {m.has_media && m.media_mime?.startsWith('image/') && <a href={`/api/wa/media/${m.id}`} target="_blank" rel="noreferrer"><img src={`/api/wa/media/${m.id}`} alt="Gambar dari chat" /></a>}
+            {m.media_mime && !(m.has_media && m.media_mime.startsWith('image/')) && (
+              m.has_media
+                ? <a className="pap-wa-file" href={`/api/wa/media/${m.id}`} target="_blank" rel="noreferrer"><FileText /> {m.media_nama ?? 'Lampiran'}</a>
+                : <span className="pap-wa-file"><Paperclip /> {m.media_nama ?? 'Lampiran'}</span>
+            )}
             {m.teks && <p>{m.teks}</p>}
             <small>
               {formatDate(m.created_at, true)}
@@ -192,10 +199,15 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
         <div ref={end} />
       </div>
       <form className="pap-wa-send" onSubmit={send}>
-        <textarea className="pap-input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={c.opt_out ? 'Kontak ini memilih berhenti (STOP) dari broadcast; balasan biasa tetap bisa.' : 'Tulis balasan...'}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit() } }} />
+        <div className="pap-wa-send-main">
+          {file && <LampiranPicker value={file} onChange={setFile} onError={setError} disabled={busy} />}
+          <textarea className="pap-input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={c.opt_out ? 'Kontak ini memilih berhenti (STOP) dari broadcast; balasan biasa tetap bisa.' : 'Tulis balasan... (tempel screenshot dengan Ctrl+V)'}
+            onPaste={(e) => { const f = pastedFile(e); if (f) { e.preventDefault(); toLampiran(f).then(setFile).catch((err) => setError((err as Error).message)) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit() } }} />
+        </div>
         <div className="pap-wa-send-actions">
-          <button className="pap-primary-button" disabled={busy || !text.trim()}><Send /> {busy ? 'Mengirim...' : 'Kirim'}</button>
+          <button className="pap-primary-button" disabled={busy || (!text.trim() && !file)}><Send /> {busy ? 'Mengirim...' : 'Kirim'}</button>
+          {!file && <LampiranPicker value={null} onChange={setFile} onError={setError} disabled={busy} />}
           <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('ppn')} title="Kirim rekening & QRIS PPN"><CreditCard /> Rek. PPN</button>
           <button type="button" className="pap-btn" disabled={busy} onClick={() => sendRekening('nonppn')} title="Kirim rekening & QRIS Non PPN"><CreditCard /> Rek. Non PPN</button>
         </div>
@@ -321,7 +333,7 @@ function VerifyDialog({ p, onClose, onDone }: { p: PayRow; onClose: () => void; 
 }
 
 // ---------- Broadcast ----------
-type BcRow = { id: number; number_nama: string; nama: string; pesan: string; target: { label?: string | null; utm_source?: string | null; hanya_customer?: boolean }; status: string; total: number; terkirim: number; gagal: number; created_at: string; created_name: string | null; finished_at: string | null }
+type BcRow = { id: number; number_nama: string; nama: string; pesan: string; lampiran_nama: string | null; target: { label?: string | null; utm_source?: string | null; hanya_customer?: boolean }; status: string; total: number; terkirim: number; gagal: number; created_at: string; created_name: string | null; finished_at: string | null }
 function Broadcasts({ numbers }: { numbers: WaNum[] }) {
   const [items, setItems] = useState<BcRow[] | null>(null)
   const [creating, setCreating] = useState(false)
@@ -349,7 +361,7 @@ function Broadcasts({ numbers }: { numbers: WaNum[] }) {
           <tbody>
             {(items ?? []).map((b) => (
               <tr key={b.id}>
-                <td><b>{b.nama}</b><div className="pap-cell-sub">{b.pesan.slice(0, 120)}</div><div className="pap-cell-sub">{b.created_name} · {formatDate(b.created_at, true)}</div></td>
+                <td><b>{b.nama}</b><div className="pap-cell-sub">{b.lampiran_nama && <><Paperclip className="pap-inline-icon" /> {b.lampiran_nama} · </>}{b.pesan.slice(0, 120)}</div><div className="pap-cell-sub">{b.created_name} · {formatDate(b.created_at, true)}</div></td>
                 <td className="pap-cell-sub">{[`dari ${b.number_nama}`, b.target.label ? LABELS[b.target.label] : 'Semua label', b.target.utm_source && `UTM ${b.target.utm_source}`, b.target.hanya_customer && 'hanya customer'].filter(Boolean).join(' · ')}</td>
                 <td>{b.terkirim}/{b.total} terkirim{b.gagal ? <div className="pap-cell-sub">{b.gagal} gagal</div> : null}</td>
                 <td><span className={`pap-status ${b.status === 'selesai' ? 'success' : b.status === 'berjalan' ? 'info' : b.status === 'dibatalkan' ? 'neutral' : 'warning'}`}>{b.status}</span></td>
@@ -374,6 +386,7 @@ function Broadcasts({ numbers }: { numbers: WaNum[] }) {
 function BroadcastForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose: () => void; onDone: () => void }) {
   const [v, setV] = useState({ number_id: numbers.find((n) => n.aktif)?.id ?? 0, nama: '', pesan: '', label: '', utm_source: '', hanya_customer: false })
   const [total, setTotal] = useState<number | null>(null)
+  const [file, setFile] = useState<Lampiran | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -386,16 +399,20 @@ function BroadcastForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    try { await api('/api/wa/broadcasts', { method: 'POST', json: v }); onDone() } catch (err) { setError((err as Error).message); setBusy(false) }
+    try { await api('/api/wa/broadcasts', { method: 'POST', json: { ...v, lampiran: sendable(file) } }); onDone() } catch (err) { setError((err as Error).message); setBusy(false) }
   }
   return (
     <Modal title="Broadcast baru" subtitle="Disimpan sebagai draft; kirim dengan tombol Mulai" wide onClose={onClose}
       footer={<><span className="pap-muted">{total === null ? '' : `${total} penerima`}</span><span className="pap-spacer" /><button type="button" className="pap-btn" onClick={onClose}>Batal</button><button className="pap-primary-button" form="pap-wa-bc" disabled={busy || !total}>{busy ? 'Menyimpan...' : 'Simpan draft'}</button></>}>
-      <form id="pap-wa-bc" onSubmit={save}>
+      <form id="pap-wa-bc" onSubmit={save} onPaste={(e) => { const f = pastedFile(e); if (f) { e.preventDefault(); toLampiran(f).then(setFile).catch((err) => setError((err as Error).message)) } }}>
         {error && <Notice onClose={() => setError('')}>{error}</Notice>}
         <Field label="Kirim dari nomor *"><select className="pap-select" required value={v.number_id || ''} onChange={(e) => setV({ ...v, number_id: Number(e.target.value) })}>{numbers.filter((n) => n.aktif).map((n) => <option key={n.id} value={n.id}>{n.nama}{n.phone ? ` (+${n.phone})` : ''}</option>)}</select></Field>
         <Field label="Nama broadcast *"><input className="pap-input" required maxLength={150} value={v.nama} onChange={(e) => setV({ ...v, nama: e.target.value })} placeholder="mis. Promo kantong HD Desember" /></Field>
-        <Field label="Pesan *" full><textarea className="pap-input" required rows={5} maxLength={3000} value={v.pesan} onChange={(e) => setV({ ...v, pesan: e.target.value })} placeholder="Halo {nama}, ..." /></Field>
+        <Field label={file ? 'Pesan / keterangan lampiran' : 'Pesan *'} full><textarea className="pap-input" required={!file} rows={5} maxLength={3000} value={v.pesan} onChange={(e) => setV({ ...v, pesan: e.target.value })} placeholder="Halo {nama}, ... (link boleh ditulis langsung, mis. https://...)" /></Field>
+        <Field label="Lampiran (opsional)" full>
+          <LampiranPicker value={file} onChange={setFile} onError={setError} disabled={busy} />
+          <small className="pap-hint">Semua format (gambar, PDF, Word, Excel, video, ...) maks 15 MB. Screenshot: salin lalu tekan Ctrl+V di form ini.</small>
+        </Field>
         <div className="pap-form-grid">
           <Field label="Label chat"><select className="pap-select" value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })}><option value="">Semua</option>{Object.entries(LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
           <Field label="Sumber UTM"><input className="pap-input" value={v.utm_source} onChange={(e) => setV({ ...v, utm_source: e.target.value })} placeholder="mis. instagram (kosong = semua)" /></Field>
@@ -549,52 +566,6 @@ function Koneksi({ onNumbers }: { onNumbers: () => void }) {
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-// Rekening PPN / Non PPN: teks rekening + gambar QRIS (diunggah langsung, terpisah dari tombol Simpan pengaturan)
-function RekeningBox({ jenis, value, onChange }: { jenis: 'ppn' | 'nonppn'; value: string; onChange: (v: string) => void }) {
-  const label = jenis === 'ppn' ? 'PPN' : 'Non PPN'
-  const [ver, setVer] = useState(0)
-  const [has, setHas] = useState<boolean | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const src = `/api/wa/qris/${jenis}?v=${ver}`
-  async function upload(file: File | undefined) {
-    if (!file) return
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError('QRIS harus gambar JPG / PNG / WEBP.'); return }
-    if (file.size > 3 * 1024 * 1024) { setError('Ukuran gambar QRIS maksimal 3 MB.'); return }
-    setBusy(true)
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader()
-        r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
-        r.onerror = () => reject(new Error('Gagal membaca file.'))
-        r.readAsDataURL(file)
-      })
-      await api(`/api/wa/qris/${jenis}`, { method: 'PUT', json: { mime: file.type, base64 } })
-      setHas(null); setVer((x) => x + 1); setError('')
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
-  }
-  async function remove() {
-    if (!(await confirmDialog({ title: `Hapus QRIS ${label}?`, message: 'Gambar QRIS ini tidak dikirim lagi ke customer.', confirmLabel: 'Hapus', tone: 'danger' }))) return
-    try { await api(`/api/wa/qris/${jenis}`, { method: 'DELETE' }); setHas(false); setVer((x) => x + 1) } catch (e) { setError((e as Error).message) }
-  }
-  return (
-    <div className="pap-wa-rek">
-      <b>Rekening {label}</b>
-      {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-      <Field label="Info rekening" full><textarea className="pap-input" rows={3} maxLength={1000} value={value} onChange={(e) => onChange(e.target.value)} placeholder={`mis. BCA 123xxxx a.n. PT Pandawa Amerta Packindo (${label})`} /></Field>
-      <div className="pap-wa-rek-qris">
-        {/* aislop-ignore-next-line next/no-img-element -- QRIS privat lewat API (bukan aset statis) */}
-        {has !== false && <img key={ver} src={src} alt={`QRIS ${label}`} onLoad={() => setHas(true)} onError={() => setHas(false)} style={has ? undefined : { display: 'none' }} />}
-        {has === false && <span className="pap-muted">Belum ada gambar QRIS.</span>}
-        <div className="pap-inline-actions">
-          <label className="pap-btn"><Upload /> {busy ? 'Mengunggah...' : has ? 'Ganti QRIS' : 'Unggah QRIS'}<input type="file" hidden accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} /></label>
-          {has && <button type="button" className="pap-btn danger" onClick={remove}><Trash2 /> Hapus</button>}
-        </div>
-      </div>
     </div>
   )
 }

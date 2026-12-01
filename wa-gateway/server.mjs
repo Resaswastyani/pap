@@ -29,6 +29,32 @@ let waVersion
 // id nomor -> { id, sock, connection, qr, me, stopped }
 const sessions = new Map()
 
+// Isi pesan Baileys sesuai jenis file: gambar / video dengan keterangan, audio, selain itu dokumen (PDF, Word, Excel, ...)
+function mediaContent(buf, mime, name, text) {
+  const caption = text || undefined
+  if (/^image\/(jpeg|png|webp)$/.test(mime)) return [{ image: buf, mimetype: mime, caption }]
+  if (/^video\/(mp4|3gpp)$/.test(mime)) return [{ video: buf, mimetype: mime, caption }]
+  if (mime.startsWith('audio/')) return [{ audio: buf, mimetype: mime }, ...(text ? [{ text }] : [])]
+  return [{ document: buf, mimetype: mime || 'application/octet-stream', fileName: name || 'lampiran', caption }]
+}
+async function sendAll(sock, jid, contents) {
+  let last = null
+  for (const c of contents) last = await sock.sendMessage(jid, c)
+  return last
+}
+
+// Lampiran broadcast diambil sekali dari SIMPAP lalu disimpan sementara (dipakai untuk semua penerima)
+const mediaCache = new Map()
+async function broadcastMedia(id) {
+  if (!mediaCache.has(id)) {
+    const res = await fetch(`${SIMPAP_URL}/api/wa/outbox/media/${id}`, { headers: { 'x-wa-secret': SECRET }, signal: AbortSignal.timeout(60_000) })
+    if (!res.ok) throw new Error(`Lampiran broadcast ${id} tidak bisa diambil (${res.status})`)
+    if (mediaCache.size >= 3) mediaCache.delete(mediaCache.keys().next().value)
+    mediaCache.set(id, Buffer.from(await res.arrayBuffer()))
+  }
+  return mediaCache.get(id)
+}
+
 async function simpap(path, body) {
   const res = await fetch(`${SIMPAP_URL}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
@@ -134,7 +160,10 @@ async function broadcastLoop(s) {
           try {
             await s.sock.sendPresenceUpdate('composing', item.jid).catch(() => {})
             await sleep(1500 + Math.random() * 2500)
-            const r = await s.sock.sendMessage(item.jid, { text: item.text })
+            const contents = item.media
+              ? mediaContent(await broadcastMedia(item.broadcast_id), item.media.mime, item.media.name, item.text)
+              : [{ text: item.text }]
+            const r = await sendAll(s.sock, item.jid, contents)
             ok = true; waId = r?.key?.id ?? null
           } catch (e) { error = e.message }
           await simpap('/api/wa/outbox', { id: item.id, ok, wa_id: waId, error })
@@ -178,7 +207,7 @@ async function syncLoop() {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = []
-    req.on('data', (c) => { size += c.length; if (size > 12 * 1024 * 1024) { reject(new Error('Body terlalu besar')); req.destroy() } else chunks.push(c) })
+    req.on('data', (c) => { size += c.length; if (size > 25 * 1024 * 1024) { reject(new Error('Body terlalu besar')); req.destroy() } else chunks.push(c) })
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}) } catch { reject(new Error('JSON tidak valid')) } })
   })
 }
@@ -202,9 +231,10 @@ http.createServer(async (req, res) => {
         return send(res, 200, { ok: true })
       }
       if (s.connection !== 'open') return send(res, 409, { error: 'Nomor WhatsApp ini belum tersambung.' })
-      if (!b.jid || (!b.text && !b.image)) return send(res, 400, { error: 'jid dan text wajib.' })
-      const content = b.image ? { image: Buffer.from(b.image.base64, 'base64'), mimetype: b.image.mime, caption: b.text || undefined } : { text: String(b.text) }
-      const r = await s.sock.sendMessage(b.jid, content)
+      const media = b.media ?? b.image // image: format lama
+      if (!b.jid || (!b.text && !media)) return send(res, 400, { error: 'jid dan text wajib.' })
+      const contents = media ? mediaContent(Buffer.from(media.base64, 'base64'), media.mime, media.name, b.text ? String(b.text) : '') : [{ text: String(b.text) }]
+      const r = await sendAll(s.sock, b.jid, contents)
       return send(res, 200, { ok: true, id: r?.key?.id ?? null })
     }
     return send(res, 404, { error: 'Not found' })

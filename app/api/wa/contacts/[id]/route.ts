@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { contactName, isRekening, loadContact, REKENING, requireWaAgent, sendRekening, sendToContact, WA_LABELS } from '@/lib/wa-agent'
+import { contactName, isRekening, loadContact, readMedia, REKENING, requireWaAgent, sendRekening, sendToContact, WA_LABELS } from '@/lib/wa-agent'
 
 type Ctx = { params: Promise<{ id: string }> }
 const contactId = async (ctx: Ctx) => int((await ctx.params).id) ?? fail(404, 'Kontak tidak ditemukan.')
@@ -15,7 +15,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   const id = await contactId(ctx)
   const c = await loadContact(id)
   const [msgs] = await db.query<RowDataPacket[]>(
-    `SELECT m.id, m.arah, m.sumber, m.teks, m.media_mime, m.label, m.ai_json, m.status, m.error, DATE_FORMAT(m.created_at, '%Y-%m-%d %H:%i:%s') AS created_at, u.name AS created_name
+    `SELECT m.id, m.arah, m.sumber, m.teks, m.media_mime, m.media_nama, m.media IS NOT NULL AS ada_file, m.label, m.ai_json, m.status, m.error, DATE_FORMAT(m.created_at, '%Y-%m-%d %H:%i:%s') AS created_at, u.name AS created_name
      FROM wa_messages m LEFT JOIN users u ON u.id = m.created_by WHERE m.contact_id = ? ORDER BY m.id DESC LIMIT 200`, [id],
   )
   const [tickets] = await db.query<RowDataPacket[]>("SELECT id, nomor, jenis, judul, status, DATE_FORMAT(jadwal, '%Y-%m-%d %H:%i') AS jadwal, visit_id, complaint_id FROM wa_tickets WHERE contact_id = ? ORDER BY id DESC LIMIT 20", [id])
@@ -28,12 +28,12 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
       utm_source: c.utm_source, utm_medium: c.utm_medium, utm_campaign: c.utm_campaign, utm_content: c.utm_content, utm_term: c.utm_term, link_nama: c.link_nama,
       display: contactName(c),
     },
-    messages: msgs.reverse().map((m) => ({ ...m, ai: parse(m.ai_json), ai_json: undefined, has_media: !!m.media_mime })),
+    messages: msgs.reverse().map((m) => ({ ...m, ai: parse(m.ai_json), ai_json: undefined, has_media: !!m.ada_file, ada_file: undefined })),
     tickets,
   })
 })
 
-// Kirim pesan manual: { text }, atau { rekening: 'ppn' | 'nonppn' } untuk mengirim rekening + QRIS
+// Kirim pesan manual: { text, lampiran?: { name, mime, base64 } }, atau { rekening: 'ppn' | 'nonppn' } untuk mengirim rekening + QRIS
 export const POST = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireWaAgent(user)
@@ -43,8 +43,9 @@ export const POST = handle(async (request: Request, ctx: Ctx) => {
     await sendRekening(id, b.rekening, 'manual', user.id)
     return NextResponse.json({ ok: true, toast: `Rekening ${REKENING[b.rekening]} terkirim.` })
   }
-  const text = str(b.text, 4000) || fail(400, 'Tulis pesan dulu.')
-  await sendToContact(id, text, 'manual', user.id)
+  const lampiran = readMedia(b.lampiran)
+  const text = str(b.text, 4000) || (lampiran ? '' : fail(400, 'Tulis pesan atau lampirkan file.'))
+  await sendToContact(id, text, 'manual', user.id, lampiran)
   return NextResponse.json({ ok: true })
 })
 

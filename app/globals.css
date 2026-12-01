@@ -3781,6 +3781,16 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-rek { display:flex; flex-direction:column; gap:8px; padding:14px; border:1px solid var(--pap-border); border-radius:14px; }
 .pap-wa-rek-qris { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
 .pap-wa-rek-qris img { width:180px; height:180px; object-fit:contain; background:#fff; border:1px solid var(--pap-border); border-radius:10px; padding:6px; }
+.pap-wa-send-main { flex:1; display:flex; flex-direction:column; gap:6px; min-width:0; }
+.pap-wa-lampiran { display:flex; align-items:center; gap:10px; padding:6px 8px; border:1px solid var(--pap-border); border-radius:10px; background:var(--pap-surface); max-width:100%; }
+.pap-wa-lampiran img { width:48px; height:48px; object-fit:cover; border-radius:6px; }
+.pap-wa-lampiran > svg { width:28px; height:28px; color:#7c5cfc; flex:none; }
+.pap-wa-lampiran span { display:flex; flex-direction:column; min-width:0; flex:1; }
+.pap-wa-lampiran b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+.pap-wa-lampiran small { color:var(--pap-muted); }
+.pap-wa-attach { cursor:pointer; }
+.pap-wa-file { display:inline-flex; align-items:center; gap:6px; font-weight:600; word-break:break-all; }
+.pap-wa-file svg { width:16px; height:16px; flex:none; }
 .pap-wa-send-actions { display:flex; flex-direction:column; gap:6px; }
 .pap-wa-numbers { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; padding:0 20px 20px; }
 .pap-wa-number { display:flex; flex-direction:column; gap:8px; padding:14px; border:1px solid var(--pap-border); border-radius:14px; background:var(--pap-surface); }
