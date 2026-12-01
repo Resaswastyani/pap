@@ -188,6 +188,7 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
                 : <span className="pap-wa-file"><Paperclip /> {m.media_nama ?? 'Lampiran'}</span>
             )}
             {m.teks && <p>{m.teks}</p>}
+            {typeof m.ai?.ringkasan_lampiran === 'string' && m.ai.ringkasan_lampiran && <p className="pap-wa-ai-note"><Bot className="pap-inline-icon" /> {m.ai.ringkasan_lampiran}</p>}
             <small>
               {formatDate(m.created_at, true)}
               {m.arah === 'out' && ` · ${m.sumber === 'ai' ? 'AI' : m.sumber === 'broadcast' ? 'Broadcast' : m.sumber === 'hp' ? 'dari HP' : m.created_name ?? 'Tim'}`}

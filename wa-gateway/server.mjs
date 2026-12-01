@@ -86,19 +86,32 @@ async function forward(s, msg) {
   const content = normalizeMessageContent(msg.message)
   if (!content) return
   const type = getContentType(content)
-  const text = content.conversation ?? content.extendedTextMessage?.text ?? content.imageMessage?.caption ?? content.documentMessage?.caption ?? null
-  let image = null
-  if (type === 'imageMessage') {
-    try {
-      const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: s.sock.updateMediaMessage })
-      if (buf.length <= 5 * 1024 * 1024) image = { mime: content.imageMessage.mimetype || 'image/jpeg', base64: buf.toString('base64') }
-    } catch (e) { logger.warn({ e: e.message }, 'gagal unduh gambar') }
+  const body = content[type] ?? {}
+  let text = content.conversation ?? content.extendedTextMessage?.text ?? body.caption ?? null
+  // Lampiran: gambar, dokumen (PDF, Word, Excel, ...), video, pesan suara / audio (maks 15 MB). Kontak (vcard) dikirim sebagai teks.
+  let media = null
+  if (['imageMessage', 'documentMessage', 'videoMessage', 'audioMessage'].includes(type)) {
+    const size = Number(body.fileLength ?? 0)
+    const mime = body.mimetype?.split(';')[0] || 'application/octet-stream'
+    const name = body.fileName ?? (type === 'audioMessage' ? (body.ptt ? 'pesan-suara.ogg' : 'audio') : null)
+    if (size && size > 15 * 1024 * 1024) text = `${text ? `${text}\n` : ''}[lampiran ${name ?? mime} terlalu besar untuk diteruskan, ${Math.round(size / 1048576)} MB]`
+    else {
+      try {
+        const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: s.sock.updateMediaMessage })
+        if (buf.length <= 15 * 1024 * 1024) media = { mime, name, base64: buf.toString('base64') }
+      } catch (e) { logger.warn({ e: e.message }, 'gagal unduh lampiran') }
+    }
+  } else if (type === 'contactMessage' || type === 'contactsArrayMessage') {
+    const cards = type === 'contactMessage' ? [body] : body.contacts ?? []
+    text = cards.map((c) => `[kontak] ${c.displayName ?? ''}\n${c.vcard ?? ''}`).join('\n').slice(0, 3000)
+  } else if (type === 'locationMessage') {
+    text = `[lokasi] ${body.name ?? ''} ${body.address ?? ''} https://maps.google.com/?q=${body.degreesLatitude},${body.degreesLongitude}`.trim()
   }
-  if (!text && !image) return // reaksi, stiker, pesan sistem, dll.
+  if (!text && !media) return // reaksi, stiker, pesan sistem, dll.
   // Nomor HP: dari JID PN, atau pasangan LID -> PN
   let phone = phoneOf(jid) ?? phoneOf(msg.key.remoteJidAlt)
   if (!phone && isLidUser(jid)) phone = phoneOf(await s.sock.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null))
-  const payload = { n: s.id, id: msg.key.id, jid, phone, pushName: msg.pushName ?? null, fromMe: !!msg.key.fromMe, text, image, timestamp: Number(msg.messageTimestamp) || null }
+  const payload = { n: s.id, id: msg.key.id, jid, phone, pushName: msg.pushName ?? null, fromMe: !!msg.key.fromMe, text, media, timestamp: Number(msg.messageTimestamp) || null }
   for (let i = 0; i < 3; i++) {
     try { await simpap('/api/wa/inbound', payload); return } catch (e) { logger.warn({ e: e.message }, 'gagal kirim ke SIMPAP'); await sleep(2000 * (i + 1)) }
   }

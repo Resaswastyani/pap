@@ -3789,6 +3789,7 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-lampiran b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
 .pap-wa-lampiran small { color:var(--pap-muted); }
 .pap-wa-attach { cursor:pointer; }
+.pap-wa-ai-note { font-size:12px; color:var(--pap-muted); font-style:italic; margin-top:4px; }
 .pap-wa-file { display:inline-flex; align-items:center; gap:6px; font-weight:600; word-break:break-all; }
 .pap-wa-file svg { width:16px; height:16px; flex:none; }
 .pap-wa-send-actions { display:flex; flex-direction:column; gap:6px; }

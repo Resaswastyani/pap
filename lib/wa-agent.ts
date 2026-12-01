@@ -11,6 +11,7 @@ import { nextComplaintNumber } from '@/lib/complaints'
 import { db } from '@/lib/db'
 import { normalizePhone } from '@/lib/marketing'
 import { notify } from '@/lib/notifications'
+import { PRODUCT_OF_CUSTOMER } from '@/lib/products'
 import { pushToUsers } from '@/lib/push'
 import type { UserProfile } from '@/lib/users'
 
@@ -220,7 +221,7 @@ async function attributeUtm(contactId: number, text: string) {
 
 export type InboundPayload = {
   n?: number; id: string; jid: string; phone?: string | null; pushName?: string | null; fromMe?: boolean; text?: string | null
-  timestamp?: number; image?: { mime: string; base64: string } | null
+  timestamp?: number; media?: { mime: string; base64: string; name?: string | null } | null; image?: { mime: string; base64: string } | null
 }
 
 // Simpan pesan masuk (atau pesan yang dikirim langsung dari HP: fromMe). Mengembalikan id pesan bila baru.
@@ -233,17 +234,19 @@ export async function saveInbound(p: InboundPayload) {
   if (!num) fail(400, 'Nomor WhatsApp tidak dikenal.')
   const contactId = await upsertContact(numberId, jid, phone, p.pushName ?? null)
   const text = typeof p.text === 'string' ? p.text.slice(0, 10000) : null
+  const file = p.media ?? p.image ?? null // image: format gateway lama
   let media: Buffer | null = null
-  if (p.image?.base64) {
-    media = Buffer.from(p.image.base64, 'base64')
-    if (media.length > 5 * 1024 * 1024) media = null
+  if (file?.base64) {
+    media = Buffer.from(file.base64, 'base64')
+    if (media.length > MEDIA_MAX) media = null
   }
+  const fileName = media ? (('name' in file! && file.name) || null) : null
   const [res] = await db.query<ResultSetHeader>(
-    'INSERT IGNORE INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [contactId, String(p.id).slice(0, 100), p.fromMe ? 'out' : 'in', p.fromMe ? 'hp' : 'customer', text, media ? p.image!.mime.slice(0, 80) : null, media],
+    'INSERT IGNORE INTO wa_messages (contact_id, wa_id, arah, sumber, teks, media_mime, media_nama, media) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [contactId, String(p.id).slice(0, 100), p.fromMe ? 'out' : 'in', p.fromMe ? 'hp' : 'customer', text, media ? file!.mime.slice(0, 150) : null, fileName ? String(fileName).slice(0, 255) : null, media],
   )
   if (!res.affectedRows) return null // duplikat (dikirim ulang gateway)
-  const pv = preview(text, !!media)
+  const pv = text?.trim() ? preview(text, false) : media ? `[${fileName || (file!.mime.startsWith('image/') ? 'gambar' : 'lampiran')}]` : ''
   if (p.fromMe) {
     await db.query('UPDATE wa_contacts SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [pv, contactId])
   } else {
@@ -314,22 +317,42 @@ type AiResult = {
   nama?: string | null; perusahaan?: string | null
   janji_temu?: { tanggal_jam?: string | null; jenis?: 'visit' | 'janji_temu' | 'online' | null; keperluan?: string | null; alamat?: string | null } | null
   komplain?: { judul?: string | null; deskripsi?: string | null; kategori?: string | null; prioritas?: string | null; referensi?: string | null; produk?: string | null } | null
-  order?: { nomor?: string | null; pertanyaan?: string | null } | null
+  order?: { nomor?: string | null; pertanyaan?: string | null; ringkasan?: string | null } | null
+  ringkasan_lampiran?: string | null
+  minta_dokumen?: string | null
   pembayaran?: { nominal?: number | null; tanggal?: string | null; bank?: string | null; referensi?: string | null; pengirim?: string | null } | null
   balasan?: string | null
   kirim_rekening?: boolean
   perlu_manusia?: boolean
 }
 
-const SYSTEM = (s: WaSettings, now: string) => `Anda adalah agent WhatsApp PT Pandawa Amerta Packindo (produsen kemasan plastik fleksibel: kantong HD/PP/PE, roll, hanger, cetak logo).
+const SYSTEM = (s: WaSettings, now: string) => `Anda adalah admin Marketing WhatsApp PT Pandawa Amerta Packindo (PAP), produsen kemasan plastik fleksibel: kantong / sheet PP, HD, PE, plastik roll, hanger, gusset, cetak logo (custom ukuran, ketebalan / micron, warna, potong & seal).
 Waktu sekarang (WIB): ${now}.
-Tugas: baca chat terakhir customer (dan gambar bila ada), lalu kembalikan JSON sesuai skema.
+Tugas: baca chat terbaru customer beserta lampirannya (gambar, PDF, dokumen, video, pesan suara, kontak) dan riwayat percakapan, lalu kembalikan JSON sesuai skema.
+
+GAYA BALASAN (tiru cara tim PAP membalas di WhatsApp):
+- Seperti manusia, bukan robot / CS formal. Singkat: 1-3 kalimat pendek. Tanpa daftar poin, tanpa paragraf panjang, tanpa mengulang semua isi pesan customer.
+- Sapa dengan nama: "Bu Putri", "Pak Andi" (pakai nama di riwayat / kontak; bila tidak tahu, "Bapak/Ibu" atau "Kak"). Sapaan waktu ("Selamat pagi/siang/sore") hanya di awal percakapan hari itu, jangan tiap pesan.
+- Kata-kata khas tim: "Baik Bu ...", "Siap Bu", "Mohon ditunggu ya", "kami cek dulu ya", "kami kalkulasi dulu ya", "Mohon maaf ...", "Terima kasih 🙏🏻". Emoji secukupnya (🙏🏻), boleh tidak pakai.
+- Pakai istilah customer: ukuran "uk. 30 x 38.5 x 06" (lebar x panjang x tebal), "kg", "PO", "SJ / surat jalan", "invoice", "faktur pajak", "one sheet", "gusset".
+- Ikuti bahasa customer (Indonesia santai / Inggris). Jangan pernah mengarang harga, stok, tanggal kirim, atau janji yang tidak ada di data.
+
+LAMPIRAN:
+- Isi ringkasan_lampiran (1-2 kalimat) untuk setiap lampiran: apa isinya + poin penting (mis. "PO 1913 revisi: PP Onesheet Medium uk. 17 x 26.5 x 075 tambah 55 kg").
+- PDF PO / revisi PO -> label order_baru, isi order.nomor & order.ringkasan (item, ukuran, qty, tanggal), balas konfirmasi PO diterima & akan diproses ("Baik Bu, PO nya sudah kami terima, segera kami proses ya 🙏🏻"). Jangan janjikan tanggal kirim.
+- Foto / video produk bermasalah (salah potong, seal kebalik, shade beda, lipatan geser, tipis) -> label komplain: minta maaf singkat, bilang dicek ke QC / bagian terkait, tanyakan jumlah yang bermasalah bila belum jelas. perlu_manusia true.
+- Foto contoh / desain / sketsa + pertanyaan "bisa dibuat?" -> tanya_produk: jawab bisa dibuat custom (bila jenis plastik wajar), tanyakan detail yang kurang (ukuran, tebal, qty, cetak/polos, potong/las).
+- Foto bukti transfer / struk QRIS -> pembayaran (lihat aturan pembayaran).
+- Pesan suara: pahami isinya seperti teks. Kontak (vcard): catat siapa & keperluannya ("noted Bu, next kami hubungi ke nomor tersebut").
+- Permintaan dokumen (invoice, faktur pajak, surat jalan, PI, SP harga, COA, scan dokumen) -> isi minta_dokumen (dokumen apa), balas "Baik Bu, segera kami kirimkan ya", perlu_manusia true.
+
 Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO / pengiriman), komplain, janji_temu (minta ketemu / kunjungan / meeting), pembayaran (tanya cara bayar / rekening / QRIS, konfirmasi bayar, kirim bukti transfer BCA atau QRIS), lainnya.
 - janji_temu: isi tanggal_jam ISO "YYYY-MM-DDTHH:mm" bila customer menyebut waktu (hitung dari waktu sekarang untuk "besok", "Senin depan"); jenis: visit (kunjungan ke lokasi customer), janji_temu (datang ke kantor PAP), online.
 - komplain: kategori salah satu kualitas, ukuran, cetak, kemasan, pengiriman, kurang_kirim, salah_kirim, administrasi, pelayanan, lainnya; prioritas rendah/normal/tinggi/kritis.
 - pembayaran: isi objek pembayaran HANYA bila customer mengirim / mengonfirmasi bukti bayar (bukan saat baru bertanya rekening). Bila ada gambar bukti transfer / struk QRIS, baca nominal (angka rupiah tanpa titik), tanggal (YYYY-MM-DD), bank, nomor referensi, nama pengirim. Jangan mengarang; null bila tidak terbaca.
 - status_order: jawab HANYA dari data Accurate yang diberikan (SO & faktur). Bila tidak ada datanya, katakan akan dicek tim.
 - balasan: WAJIB selalu diisi (pesan customer boleh tanpa tanda tanya, singkat, atau salah ketik; tetap dijawab). Singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data.
+- Riwayat berisi balasan tim PAP (sumber "PAP") — jaga kesinambungan dan jangan bertentangan dengan jawaban tim.
 - Pertanyaan produk umum (mis. "ada plastik HD?", "mau plastik hd untuk laundry", "jual kantong PP?") DIJAWAB sendiri: PAP memproduksi jenis itu (custom ukuran, ketebalan, cetak logo), lalu tanyakan kebutuhannya (ukuran, ketebalan, jumlah, cetak/polos). Ini BUKAN perlu_manusia. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
@@ -344,7 +367,9 @@ const SCHEMA = {
     nama: { type: 'STRING', nullable: true }, perusahaan: { type: 'STRING', nullable: true },
     janji_temu: { type: 'OBJECT', nullable: true, properties: { tanggal_jam: { type: 'STRING', nullable: true }, jenis: { type: 'STRING', nullable: true, enum: ['visit', 'janji_temu', 'online'] }, keperluan: { type: 'STRING', nullable: true }, alamat: { type: 'STRING', nullable: true } } },
     komplain: { type: 'OBJECT', nullable: true, properties: { judul: { type: 'STRING', nullable: true }, deskripsi: { type: 'STRING', nullable: true }, kategori: { type: 'STRING', nullable: true }, prioritas: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, produk: { type: 'STRING', nullable: true } } },
-    order: { type: 'OBJECT', nullable: true, properties: { nomor: { type: 'STRING', nullable: true }, pertanyaan: { type: 'STRING', nullable: true } } },
+    order: { type: 'OBJECT', nullable: true, properties: { nomor: { type: 'STRING', nullable: true }, pertanyaan: { type: 'STRING', nullable: true }, ringkasan: { type: 'STRING', nullable: true } } },
+    ringkasan_lampiran: { type: 'STRING', nullable: true },
+    minta_dokumen: { type: 'STRING', nullable: true },
     pembayaran: { type: 'OBJECT', nullable: true, properties: { nominal: { type: 'NUMBER', nullable: true }, tanggal: { type: 'STRING', nullable: true }, bank: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, pengirim: { type: 'STRING', nullable: true } } },
     balasan: { type: 'STRING', nullable: true },
     kirim_rekening: { type: 'BOOLEAN', nullable: true },
@@ -422,20 +447,9 @@ async function ensureProspect(c: Row, ai: AiResult, salesId: number) {
 export async function processInbound(contactId: number, messageId: number) {
   const settings = await getSettings()
   const c = await loadContact(contactId)
-  const [[m]] = await db.query<Row[]>('SELECT id, teks, media_mime, media FROM wa_messages WHERE id = ?', [messageId])
+  const [[m]] = await db.query<Row[]>('SELECT id, teks, media_mime, media_nama, media FROM wa_messages WHERE id = ?', [messageId])
   if (!m) return
-  const [history] = await db.query<Row[]>(
-    "SELECT arah, teks, media_mime, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS t FROM wa_messages WHERE contact_id = ? AND id < ? ORDER BY id DESC LIMIT 10", [contactId, messageId],
-  )
-  const acc = await accurateContext(c.customer_id ? Number(c.customer_id) : null)
-  const context = {
-    kontak: { nama: contactName(c), nomor: c.phone, customer: c.customer_name ?? null, prospek: c.prospect_name ?? null, sumber_utm: c.utm_source ?? null },
-    data_accurate: acc,
-    riwayat: history.reverse().map((h) => `${h.t} ${h.arah === 'in' ? 'Customer' : 'PAP'}: ${h.teks ?? (h.media_mime ? '[gambar]' : '')}`),
-  }
-  const parts: Record<string, unknown>[] = [{ text: `Konteks: ${JSON.stringify(context)}\n\nPesan terbaru customer: ${m.teks ?? '(tanpa teks)'}` }]
-  if (m.media && String(m.media_mime ?? '').startsWith('image/')) parts.push({ inlineData: { mimeType: m.media_mime, data: Buffer.from(m.media as Buffer).toString('base64') } })
-  const ai = await askGemini(SYSTEM(settings, nowWib()), parts)
+  const ai = await askGemini(SYSTEM(settings, nowWib()), await aiInput(c, m))
   if (!ai) return
 
   await db.query('UPDATE wa_messages SET label = ?, ai_json = ? WHERE id = ?', [ai.label, JSON.stringify(ai).slice(0, 60000), messageId])
@@ -476,6 +490,15 @@ export async function processInbound(contactId: number, messageId: number) {
     await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'komplain', judul: (k.judul || `Komplain ${who}`).slice(0, 200), detail: k.deskripsi ?? null, complaint_id: kc.insertId, status: 'diproses' }])
     const [mgr] = await db.query<Row[]>("SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id JOIN divisions d ON d.id = u.division_id WHERE u.is_active = 1 AND (d.code = 'general_manager' OR (r.code = 'lead' AND d.code LIKE 'marketing%'))")
     await notifyUsers([...mgr.map((r) => Number(r.id)), ...it], 'Kendala customer baru dari WhatsApp', `${nomorKc} · ${who} · ${k.judul ?? ''}`, `wa:kc:${kc.insertId}`, { page: 'Kendala Customer', pageId: kc.insertId })
+  } else if (ai.label === 'order_baru' && (ai.order?.nomor || ai.order?.ringkasan || m.media)) {
+    // PO / revisi PO masuk: tiket untuk tim (input SO di Accurate tetap oleh tim)
+    const nomor = await nextTicketNumber()
+    const judul = `PO masuk${ai.order?.nomor ? ` ${ai.order.nomor}` : ''}: ${who}`
+    await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'order', judul: judul.slice(0, 200), detail: ai.order?.ringkasan ?? ai.ringkasan_lampiran ?? m.teks ?? null, assigned_to: c.number_sales_id ?? null, status: 'baru' }])
+    await notifyUsers([...it, c.number_sales_id ? Number(c.number_sales_id) : null], judul.slice(0, 120), String(ai.order?.ringkasan ?? ai.ringkasan_lampiran ?? '').slice(0, 200), `wa:po:${messageId}`)
+  } else if (ai.minta_dokumen) {
+    const nomor = await nextTicketNumber()
+    await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'lainnya', judul: `Minta dokumen: ${ai.minta_dokumen}`.slice(0, 200), detail: m.teks ?? null, assigned_to: c.number_sales_id ?? null, status: 'baru' }])
   } else if (ai.label === 'status_order') {
     const nomor = await nextTicketNumber()
     await db.query('INSERT INTO wa_tickets SET ?', [{ nomor, contact_id: contactId, message_id: messageId, jenis: 'order', judul: `Tanya order${ai.order?.nomor ? ` ${ai.order.nomor}` : ''}: ${who}`.slice(0, 200), detail: ai.order?.pertanyaan ?? m.teks ?? null, status: ai.perlu_manusia ? 'baru' : 'selesai' }])
@@ -503,6 +526,9 @@ export async function processInbound(contactId: number, messageId: number) {
 // Perlu manusia (harga, nego, kepastian stok / kirim, marah): tim diberi notifikasi; AI mengirim balasan penahan
 // yang menyesuaikan percakapan ("akan dibantu tim", tanpa janji harga). Tim bisa menekan Jeda AI untuk mengambil alih.
 async function autoReply(c: Row, ai: AiResult, contactId: number) {
+  // Tim sedang membalas sendiri (dari HP / inbox) dalam 3 menit terakhir: AI tidak ikut menyela
+  const [[team]] = await db.query<Row[]>("SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'out' AND sumber IN ('hp', 'manual') AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [contactId])
+  if (team) return
   if (c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim()) {
     await sendToContact(contactId, ai.balasan!.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
     if (ai.kirim_rekening && !ai.perlu_manusia) {
@@ -510,6 +536,32 @@ async function autoReply(c: Row, ai: AiResult, contactId: number) {
       await sendRekening(contactId, jenis, 'ai', null).catch((e) => console.error('[wa-agent] rekening', (e as Error).message))
     }
   }
+}
+
+// Isi permintaan ke AI: konteks kontak + data Accurate + produk customer + 20 pesan terakhir, lalu pesan terbaru & lampirannya
+const AI_MIME = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf|audio\/|video\/(mp4|mpeg|quicktime|webm|3gpp)|text\/)/
+async function aiInput(c: Row, m: Row) {
+  const contactId = Number(c.id)
+  const [history] = await db.query<Row[]>(
+    `SELECT arah, sumber, teks, media_mime, media_nama, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS t FROM wa_messages
+     WHERE contact_id = ? AND id < ? ORDER BY id DESC LIMIT 20`, [contactId, m.id],
+  )
+  const [products] = c.customer_id
+    ? await db.query<Row[]>(`SELECT p.nama, p.kode, p.jenis FROM customer_products p WHERE ${PRODUCT_OF_CUSTOMER} AND p.status <> 'nonaktif' ORDER BY p.updated_at DESC LIMIT 30`, [c.customer_id, c.customer_id])
+    : [[] as Row[]]
+  const file = (h: Row) => (h.media_mime ? `[${h.media_nama || (String(h.media_mime).startsWith('image/') ? 'gambar' : 'lampiran')}]` : '')
+  const context = {
+    kontak: { nama: contactName(c), nomor: c.phone, customer: c.customer_name ?? null, prospek: c.prospect_name ?? null, sumber_utm: c.utm_source ?? null, nomor_pap: c.number_nama ?? null },
+    data_accurate: await accurateContext(c.customer_id ? Number(c.customer_id) : null),
+    produk_customer: products.map((p) => [p.nama, p.kode, p.jenis].filter(Boolean).join(' · ')),
+    riwayat: history.reverse().map((h) => `${h.t} ${h.arah === 'in' ? 'Customer' : `PAP${h.sumber === 'ai' ? ' (AI)' : ''}`}: ${[file(h), h.teks ?? ''].filter(Boolean).join(' ')}`),
+  }
+  const mime = String(m.media_mime ?? '')
+  const lampiran = m.media_mime ? ` [lampiran: ${m.media_nama || mime}]` : ''
+  const parts: Record<string, unknown>[] = [{ text: `Konteks: ${JSON.stringify(context)}\n\nPesan terbaru customer${lampiran}: ${m.teks ?? '(tanpa teks)'}` }]
+  // Lampiran yang bisa dibaca AI (gambar, PDF, audio, video, teks); Word / Excel hanya nama file-nya
+  if (m.media && AI_MIME.test(mime)) parts.push({ inlineData: { mimeType: mime, data: Buffer.from(m.media as Buffer).toString('base64') } })
+  return parts
 }
 
 async function prospectSales(prospectId: number) {
