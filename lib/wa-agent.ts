@@ -504,14 +504,14 @@ export async function processInbound(contactId: number, messageId: number) {
 async function autoReply(c: Row, ai: AiResult, contactId: number) {
   let reply = !!(c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim())
   if (reply && ai.perlu_manusia) {
-    // Sudah ada balasan penahan terkirim dalam 10 menit: balasan AI yang menjawab pesan "perlu manusia"
-    const [[recent]] = await db.query<Row[]>(
-      `SELECT 1 FROM wa_messages o WHERE o.contact_id = ? AND o.arah = 'out' AND o.sumber = 'ai' AND o.status = 'terkirim' AND o.created_at > NOW() - INTERVAL 10 MINUTE
-         AND (SELECT JSON_VALUE(i.ai_json, '$.perlu_manusia') FROM wa_messages i WHERE i.contact_id = o.contact_id AND i.arah = 'in' AND i.id < o.id ORDER BY i.id DESC LIMIT 1) IN ('true', '1')
-       LIMIT 1`,
+    // Balasan AI TERAKHIR (10 menit terakhir) adalah balasan penahan: jangan kirim penahan lagi
+    const [[last]] = await db.query<Row[]>(
+      `SELECT (SELECT JSON_VALUE(i.ai_json, '$.perlu_manusia') FROM wa_messages i WHERE i.contact_id = o.contact_id AND i.arah = 'in' AND i.id < o.id ORDER BY i.id DESC LIMIT 1) AS pm
+       FROM wa_messages o WHERE o.contact_id = ? AND o.arah = 'out' AND o.sumber = 'ai' AND o.status = 'terkirim' AND o.created_at > NOW() - INTERVAL 10 MINUTE
+       ORDER BY o.id DESC LIMIT 1`,
       [contactId],
     )
-    reply = !recent
+    reply = !(last && ['true', '1'].includes(String(last.pm)))
   }
   if (reply) {
     await sendToContact(contactId, ai.balasan!.trim().slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
