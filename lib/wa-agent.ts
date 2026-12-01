@@ -329,10 +329,11 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - komplain: kategori salah satu kualitas, ukuran, cetak, kemasan, pengiriman, kurang_kirim, salah_kirim, administrasi, pelayanan, lainnya; prioritas rendah/normal/tinggi/kritis.
 - pembayaran: isi objek pembayaran HANYA bila customer mengirim / mengonfirmasi bukti bayar (bukan saat baru bertanya rekening). Bila ada gambar bukti transfer / struk QRIS, baca nominal (angka rupiah tanpa titik), tanggal (YYYY-MM-DD), bank, nomor referensi, nama pengirim. Jangan mengarang; null bila tidak terbaca.
 - status_order: jawab HANYA dari data Accurate yang diberikan (SO & faktur). Bila tidak ada datanya, katakan akan dicek tim.
-- balasan: jawaban singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
+- balasan: WAJIB selalu diisi (pesan customer boleh tanpa tanda tanya, singkat, atau salah ketik; tetap dijawab). Singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data.
+- Pertanyaan produk umum (mis. "ada plastik HD?", "mau plastik hd untuk laundry", "jual kantong PP?") DIJAWAB sendiri: PAP memproduksi jenis itu (custom ukuran, ketebalan, cetak logo), lalu tanyakan kebutuhannya (ukuran, ketebalan, jumlah, cetak/polos). Ini BUKAN perlu_manusia. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
-- perlu_manusia: true bila pertanyaan di luar data (harga, spesifikasi / ukuran khusus, stok, nego, hal sensitif) atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
+- perlu_manusia: true HANYA bila customer minta harga / penawaran harga, nego, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.`
 
 const SCHEMA = {
@@ -494,18 +495,21 @@ export async function processInbound(contactId: number, messageId: number) {
   }
 
   if (ai.perlu_manusia) await notifyUsers(it, 'Chat WhatsApp perlu dibalas tim', `${who}: ${String(m.teks ?? '[gambar]').slice(0, 120)}`, `wa:human:${messageId}`)
-  await autoReply(c, ai, contactId, messageId)
+  await autoReply(c, ai, contactId)
 }
 
 // Balasan otomatis: hanya bila diaktifkan dan AI tidak dijeda untuk kontak ini.
 // Perlu manusia (harga, spesifikasi khusus, nego, marah): tim diberi notifikasi; AI hanya mengirim balasan penahan
 // ("akan dibantu tim") dan tidak mengulanginya bila pesan sebelumnya (10 menit terakhir) juga sudah perlu manusia.
-async function autoReply(c: Row, ai: AiResult, contactId: number, messageId: number) {
+async function autoReply(c: Row, ai: AiResult, contactId: number) {
   let reply = !!(c.number_auto_reply && !c.ai_paused && !c.opt_out && ai.balasan?.trim())
   if (reply && ai.perlu_manusia) {
+    // Sudah ada balasan penahan terkirim dalam 10 menit: balasan AI yang menjawab pesan "perlu manusia"
     const [[recent]] = await db.query<Row[]>(
-      "SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'in' AND id < ? AND created_at > NOW() - INTERVAL 10 MINUTE AND JSON_VALUE(ai_json, '$.perlu_manusia') IN ('true', '1') LIMIT 1",
-      [contactId, messageId],
+      `SELECT 1 FROM wa_messages o WHERE o.contact_id = ? AND o.arah = 'out' AND o.sumber = 'ai' AND o.status = 'terkirim' AND o.created_at > NOW() - INTERVAL 10 MINUTE
+         AND (SELECT JSON_VALUE(i.ai_json, '$.perlu_manusia') FROM wa_messages i WHERE i.contact_id = o.contact_id AND i.arah = 'in' AND i.id < o.id ORDER BY i.id DESC LIMIT 1) IN ('true', '1')
+       LIMIT 1`,
+      [contactId],
     )
     reply = !recent
   }
