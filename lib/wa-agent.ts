@@ -280,6 +280,46 @@ export async function sendToContact(contactId: number, text: string, sumber: 'ai
 }
 
 // ---------- Konteks Accurate (hanya baca dari tabel sinkron) ----------
+// Penawaran harga (menu Quotation) milik kontak ini: dicocokkan lewat customer / prospek terhubung, nama "Kepada"
+// (sama dengan / termuat di nama customer, prospek, atau nama WhatsApp) atau nomor telepon / WhatsApp di quotation.
+async function quotationContext(c: Row) {
+  const names = [c.customer_name, c.prospect_name, c.nama, c.push_name].map((v) => String(v ?? '').trim().toLowerCase()).filter((v) => v.length >= 4)
+  const tail = c.phone ? `%${String(c.phone).slice(-9)}` : null
+  const where = ['q.customer_id = ?', 'q.prospect_id = ?']
+  const args: unknown[] = [c.customer_id ?? 0, c.prospect_id ?? 0]
+  if (tail) {
+    where.push("REGEXP_REPLACE(COALESCE(q.telepon, ''), '[^0-9]', '') LIKE ?", "REGEXP_REPLACE(COALESCE(q.whatsapp, ''), '[^0-9]', '') LIKE ?")
+    args.push(tail, tail)
+  }
+  for (const n of names) {
+    where.push("(CHAR_LENGTH(q.kepada) >= 4 AND (LOWER(q.kepada) = ? OR ? LIKE CONCAT('%', LOWER(q.kepada), '%') OR LOWER(q.kepada) LIKE ?))")
+    args.push(n, n, `%${n}%`)
+  }
+  const [rows] = await db.query<Row[]>(
+    `SELECT q.id, q.nomor, q.kepada, q.status, DATE_FORMAT(q.tanggal, '%Y-%m-%d') AS tanggal, q.berlaku_hari,
+       DATEDIFF(DATE_ADD(q.tanggal, INTERVAL q.berlaku_hari DAY), CURDATE()) AS sisa_hari, q.pakai_ppn, q.ppn_persen, q.dp_persen, q.ongkir, LEFT(q.syarat, 400) AS syarat
+     FROM quotations q WHERE q.status NOT IN ('ditolak', 'batal') AND (${where.join(' OR ')}) ORDER BY q.tanggal DESC, q.id DESC LIMIT 3`, args,
+  )
+  if (!rows.length) return null
+  const [items] = await db.query<Row[]>(
+    'SELECT quotation_id, nama_produk, spesifikasi, model, lebar_cm, panjang_cm, gusset_cm, tebal_mikron, jumlah_warna, qty, satuan, harga_satuan FROM quotation_items WHERE quotation_id IN (?) ORDER BY quotation_id, sort_order, id',
+    [rows.map((r) => r.id)],
+  )
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+  return rows.map((q) => ({
+    nomor: q.nomor, kepada: q.kepada, status: q.status, tanggal: q.tanggal,
+    berlaku: Number(q.sisa_hari) >= 0 ? `masih berlaku ${q.sisa_hari} hari lagi` : 'sudah lewat masa berlaku',
+    harga: q.pakai_ppn ? `belum termasuk PPN ${Number(q.ppn_persen)}%` : 'tanpa PPN',
+    dp_persen: num(q.dp_persen), ongkir: num(q.ongkir), syarat: q.syarat ?? null,
+    item: items.filter((i) => i.quotation_id === q.id).map((i) => ({
+      produk: i.nama_produk, spesifikasi: i.spesifikasi ?? null,
+      ukuran: [num(i.lebar_cm), num(i.panjang_cm), num(i.gusset_cm)].filter((x) => x).join(' x ') || null,
+      tebal_mikron: num(i.tebal_mikron), warna_cetak: Number(i.jumlah_warna) || 0,
+      qty: `${Number(i.qty)} ${i.satuan}`, harga_satuan: `Rp ${Number(i.harga_satuan).toLocaleString('id-ID')} / ${i.satuan}`,
+    })),
+  }))
+}
+
 async function accurateContext(customerId: number | null) {
   if (!customerId) return null
   const [[c]] = await db.query<Row[]>('SELECT id, name, customer_no, accurate_id FROM customers WHERE id = ?', [customerId])
@@ -356,7 +396,8 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - Pertanyaan produk umum (mis. "ada plastik HD?", "mau plastik hd untuk laundry", "jual kantong PP?") DIJAWAB sendiri: PAP memproduksi jenis itu (custom ukuran, ketebalan, cetak logo), lalu tanyakan kebutuhannya (ukuran, ketebalan, jumlah, cetak/polos). Ini BUKAN perlu_manusia. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
-- perlu_manusia: true HANYA bila customer minta harga / penawaran harga, nego, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
+- HARGA dari penawaran_harga (menu Quotation PAP untuk customer ini): bila customer menanyakan harga produk yang ADA di penawaran itu (jenis / ukuran / tebal cocok), jawab dengan harga satuan dari penawaran + keterangan PPN + nomor penawaran, mis. "Untuk PP Kantong uk. 30 x 40 x 06 sesuai penawaran QT-2611-0011 harganya Rp 32.000 / kg belum termasuk PPN 11% ya Bu". Bila penawaran sudah lewat masa berlaku, sebutkan harga itu sebagai harga penawaran sebelumnya dan bilang akan dikonfirmasi ulang ke tim. Ini BUKAN perlu_manusia. Jangan memberi harga untuk produk / ukuran yang tidak ada di penawaran, jangan menghitung harga sendiri, jangan menyebut HPP.
+- perlu_manusia: true HANYA bila customer minta harga yang tidak ada di penawaran_harga, minta penawaran baru, nego / diskon, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.`
 
@@ -606,6 +647,7 @@ async function aiInput(c: Row, m: Row) {
   const context = {
     kontak: { nama: contactName(c), nomor: c.phone, customer: c.customer_name ?? null, prospek: c.prospect_name ?? null, sumber_utm: c.utm_source ?? null, nomor_pap: c.number_nama ?? null },
     data_accurate: await accurateContext(c.customer_id ? Number(c.customer_id) : null),
+    penawaran_harga: await quotationContext(c),
     produk_customer: products.map((p) => [p.nama, p.kode, p.jenis].filter(Boolean).join(' · ')),
     riwayat: history.reverse().map((h) => `${h.t} ${h.arah === 'in' ? 'Customer' : `PAP${h.sumber === 'ai' ? ' (AI)' : ''}`}: ${[file(h), h.teks ?? ''].filter(Boolean).join(' ')}`),
   }
