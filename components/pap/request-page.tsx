@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Ban, CheckCircle2, Download, FileText, Hammer, Link2, Pencil, Plus, RotateCcw, Search, Send, Trash2, Truck, Upload } from 'lucide-react'
+import { Ban, CheckCircle2, Download, FileText, Hammer, Link2, Paperclip, Pencil, Plus, RotateCcw, Search, Send, Trash2, Truck, Upload } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { ProspectSelect, type ProspectOption } from './marketing'
 import { CustomerSelect, type CustomerOption } from './product-page'
@@ -623,6 +623,7 @@ export function DesignPage({ user, focusId }: { user: UserProfile; focusId?: num
 // File desain & referensi: semua format (PDF, gambar, AI, CDR, PSD, ZIP, dll.), maks 4 MB; file lebih besar ditempel sebagai link.
 const DESIGN_FILE_ACCEPT = ''
 const DESIGN_FILE_MAX = 4 * 1024 * 1024
+const MAX_REF_FILES = 20
 export function checkDesignFiles(files: File[]) {
   const problems = files.flatMap((f) => {
     // Gambar besar dikompres otomatis ke 2 MB saat diunggah
@@ -659,8 +660,17 @@ export function DesignForm({ prospect, preset, edit, onClose, onSaved }: { prosp
     ? { judul: edit.judul, ukuran: edit.ukuran ?? '', deadline: edit.deadline ? String(edit.deadline).slice(0, 10) : '', brief: edit.brief }
     : { judul: preset?.judul ?? prospect?.kebutuhan?.split(';')[0]?.trim() ?? '', ukuran: '', deadline: preset?.deadline ?? '', brief: preset?.brief ?? '' })
   const [files, setFiles] = useState<File[]>([])
+  const fileInput = useRef<HTMLInputElement | null>(null)
   const [links, setLinks] = useState<string[]>([])
   const [linkDraft, setLinkDraft] = useState('')
+  // File referensi bisa ditambah berkali-kali (pilihan baru menambah, bukan mengganti); file > 4 MB ditolak satu per satu
+  function addFiles(list: FileList | null) {
+    const picked = [...(list ?? [])]
+    const rejected = checkDesignFiles(picked)
+    const ok = picked.filter((f) => !checkDesignFiles([f]))
+    setError(rejected)
+    setFiles((prev) => [...prev, ...ok.filter((f) => !prev.some((p) => p.name === f.name && p.size === f.size))].slice(0, MAX_REF_FILES))
+  }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (key: keyof typeof values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }))
@@ -729,8 +739,15 @@ export function DesignForm({ prospect, preset, edit, onClose, onSaved }: { prosp
         {konten && <Field label="Ukuran / format"><input className="pap-input" maxLength={150} value={values.ukuran} onChange={set('ukuran')} placeholder="Contoh: 1080x1350 (4:5), video 9:16 30 detik" /></Field>}
         <Field label="Deadline"><input className="pap-input" type="date" value={values.deadline} onChange={set('deadline')} /></Field>
         <Field label={konten ? 'Brief konten' : 'Brief desain'} full><textarea className="pap-input" rows={4} required maxLength={10000} value={values.brief} onChange={set('brief')} placeholder={konten ? 'Pesan utama, teks/caption di gambar, CTA (nomor WA), gaya visual, referensi akun yang disukai...' : 'Isi teks (nama usaha, alamat, nomor WA), logo, posisi, gaya, warna dominan, contoh yang disukai customer...'} /></Field>
-        {!edit && <><Field label="File referensi (opsional)" full hint="Logo, foto produk, contoh, sketsa — semua format (PDF, gambar, AI, CDR, PSD, ZIP, dll.). Gambar > 2 MB dikompres otomatis; file lain maks 4 MB.">
-          <input className="pap-input" type="file" multiple accept={DESIGN_FILE_ACCEPT} onChange={(e) => { const list = [...(e.target.files ?? [])]; const invalid = checkDesignFiles(list); setError(invalid); setFiles(invalid ? [] : list); if (invalid) e.target.value = '' }} />
+        {!edit && <><Field label="File referensi (opsional)" full hint={`Bisa lebih dari satu (maks ${MAX_REF_FILES}): pilih beberapa sekaligus atau tambah lagi. Logo, foto produk, contoh, sketsa — semua format (PDF, gambar, AI, CDR, PSD, ZIP, dll.). Gambar > 2 MB dikompres otomatis; file lain maks 4 MB.`}>
+          <div className="pap-design-links">
+            {files.map((f, i) => <span key={`${f.name}-${f.size}`} className="pap-chip"><Paperclip className="pap-inline-icon" /> {f.name} <small className="pap-muted">{formatSize(f.size)}</small><button type="button" aria-label={`Hapus ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>×</button></span>)}
+            <input ref={fileInput} type="file" multiple hidden accept={DESIGN_FILE_ACCEPT} onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+            <div className="pap-design-link-row">
+              <button type="button" className="pap-btn" disabled={files.length >= MAX_REF_FILES} onClick={() => fileInput.current?.click()}><Upload /> {files.length ? 'Tambah file lagi' : 'Pilih file'}</button>
+              <span className="pap-muted pap-ref-count">{files.length ? `${files.length} file dipilih` : 'Belum ada file'}</span>
+            </div>
+          </div>
         </Field>
         <Field label="Link referensi (opsional)" full hint="Google Drive, Canva, Dropbox, contoh di Instagram, dll. Bisa lebih dari satu.">
           <div className="pap-design-links">
