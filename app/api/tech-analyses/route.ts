@@ -4,7 +4,7 @@ import { logActivity } from '@/lib/activity'
 import { fail, handle, readJson, requireUser } from '@/lib/api'
 import { db } from '@/lib/db'
 import {
-  canDireksiSection, canPpicSection, canSubmitSection, canTeknikSection, defaultProses, listAnalyses, loadAnalysis, nextAnalysisNumber, notifyAnalysis, readMarketingSection,
+  canDireksiSection, canPpicSection, canSubmitSection, canTeknikSection, defaultProses, listAnalyses, loadAnalysis, nextAnalysisNumber, notifyAnalysis, notifyPpicFill, readMarketingSection,
   requireTechAnalysis, teknikUsers,
 } from '@/lib/tech-analysis'
 
@@ -33,6 +33,7 @@ export const POST = handle(async (request: Request) => {
   }])
   const a = await loadAnalysis(res.insertId)
   if (serahkan) await notifyAnalysis(await teknikUsers(), a, `Analisa teknik order baru dari ${ppic ? 'PPIC' : 'Marketing'}`, 'serah', user.id)
+  if (serahkan) await notifyPpicFill(a, user.id)
   await logActivity(request, user, { module: 'Prospek', action: 'create', entity: { type: 'tech_analysis', id: a.id, label: a.nomor }, description: `Analisa teknik ${a.nomor} · ${a.nama_produk} · ${a.nama_customer}` })
   return NextResponse.json({ ok: true, id: a.id, nomor })
 })

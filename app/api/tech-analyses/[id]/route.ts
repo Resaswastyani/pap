@@ -4,7 +4,7 @@ import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
 import { softDelete } from '@/lib/recycle-bin'
 import {
-  canDireksiSection, canSubmitSection, canTeknikSection, direksiUsers, loadAnalysis, notifyAnalysis, readMarketingSection, readTeknikSection, requireTechAnalysis, TA_STATUS, teknikUsers,
+  canDireksiSection, canPpicSection, canSubmitSection, canTeknikSection, direksiUsers, loadAnalysis, notifyAnalysis, notifyPpicFill, readMarketingSection, readPpicSection, readTeknikSection, requireTechAnalysis, TA_STATUS, teknikUsers,
 } from '@/lib/tech-analysis'
 import { isManagement } from '@/lib/users'
 
@@ -19,6 +19,8 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
     item: a,
     can: {
       marketing: canSubmitSection(user) && a.status !== 'selesai',
+      // Isian PPIC (jumlah gambar, campuran bahan baku): juga untuk pengajuan Marketing
+      ppic: canPpicSection(user) && a.status !== 'selesai',
       teknik: canTeknikSection(user) && a.status !== 'draft' && a.status !== 'selesai',
       direksi: canDireksiSection(user) && (a.status === 'dianalisa' || a.status === 'selesai'),
       delete: user.role.isAdmin || isManagement(user) || (a.created_by === user.id && a.status === 'draft'),
@@ -26,7 +28,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   })
 })
 
-// Simpan per bagian: { bagian: 'marketing' | 'teknik' | 'direksi', ...isian, selesai?: true (Teknik: tandai selesai dianalisa) }
+// Simpan per bagian: { bagian: 'marketing' | 'ppic' | 'teknik' | 'direksi', ...isian, selesai?: true (Teknik: tandai selesai dianalisa) }
 export const PUT = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireTechAnalysis(user)
@@ -38,6 +40,13 @@ export const PUT = handle(async (request: Request, ctx: Ctx) => {
     await db.query('UPDATE prospect_tech_analyses SET ?, updated_by = ? WHERE id = ?', [await readMarketingSection(body), user.id, a.id])
     await logActivity(request, user, { module: 'Prospek', action: 'update', entity: { type: 'tech_analysis', id: a.id, label: a.nomor }, description: `Mengubah spek order analisa teknik ${a.nomor}` })
     return NextResponse.json({ ok: true })
+  }
+  if (body.bagian === 'ppic') {
+    if (!canPpicSection(user)) fail(403, 'Bagian ini diisi oleh PPIC.')
+    if (a.status === 'selesai') fail(400, 'Analisa sudah selesai (ada rekomendasi Direksi).')
+    await db.query('UPDATE prospect_tech_analyses SET ?, updated_by = ? WHERE id = ?', [readPpicSection(body), user.id, a.id])
+    await logActivity(request, user, { module: 'Prospek', action: 'update', entity: { type: 'tech_analysis', id: a.id, label: a.nomor }, description: `Mengisi jumlah gambar & campuran bahan baku (PPIC) analisa teknik ${a.nomor}` })
+    return NextResponse.json({ ok: true, toast: `Isian PPIC ${a.nomor} disimpan.` })
   }
   if (body.bagian === 'teknik') {
     if (!canTeknikSection(user)) fail(403, 'Bagian analisa proses diisi oleh Dept Teknik.')
@@ -83,6 +92,7 @@ export const PATCH = handle(async (request: Request, ctx: Ctx) => {
     to = 'diserahkan'
     await db.query("UPDATE prospect_tech_analyses SET status = 'diserahkan', tanggal_serah = CURDATE(), updated_by = ? WHERE id = ?", [user.id, a.id])
     await notifyAnalysis(await teknikUsers(), a, `Analisa teknik order baru dari ${a.sumber === 'ppic' ? 'PPIC' : 'Marketing'}`, 'serah', user.id)
+    await notifyPpicFill(a, user.id)
   } else if (body.action === 'tarik') {
     if (!canSubmitSection(user)) fail(403, 'Ditarik oleh Marketing / PPIC.')
     if (a.status !== 'diserahkan') fail(400, 'Hanya analisa yang belum dianalisa Teknik yang bisa ditarik.')

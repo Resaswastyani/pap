@@ -80,6 +80,8 @@ export const MENU_KEYS = {
   'Data Terhapus': 'data-terhapus',
   'Tiket Kendala': 'tiket',
   'Action Plan': 'action-plan',
+  // Khusus divisi IT (tidak bisa dibuka divisi lain lewat Manajemen Role)
+  'AI Agent WhatsApp': 'wa-agent',
 } as const
 
 export type MenuKey = (typeof MENU_KEYS)[keyof typeof MENU_KEYS]

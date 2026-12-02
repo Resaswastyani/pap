@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Volume2, VolumeX, ListTodo, Bell, BellRing, MessageSquareWarning, Ruler, Target, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, FileText, FlaskConical, MapPin, Palette, PhoneCall, Repeat, Wallet, Smartphone, UserPlus, Wrench, X, CalendarCheck, PackageMinus, ShoppingCart, LifeBuoy } from 'lucide-react'
+import { Volume2, VolumeX, ListTodo, Bell, BellRing, MessageSquareWarning, Ruler, Target, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, FileText, FlaskConical, MapPin, Palette, PhoneCall, Repeat, Wallet, Smartphone, UserPlus, Wrench, X, CalendarCheck, PackageMinus, ShoppingCart, LifeBuoy, MessageCircle } from 'lucide-react'
 import { api } from './ui'
 import { announce, setVoiceChoice, setVoiceEnabled, testVoice, useAudioUnlock, VOICE_OPTIONS, voiceChoice, voiceEnabled, voiceInfo } from './notif-voice'
 
@@ -30,7 +30,7 @@ type Item = {
 
 const POLL_MS = 30_000
 const TOAST_MS = 15_000
-const ICONS = { meeting_baru: CalendarDays, meeting_diubah: CalendarDays, meeting_reminder: CalendarClock, planning_pic: ClipboardList, planning_baru: ClipboardCheck, sistem: BellRing, prospek_baru: UserPlus, visit_reminder: MapPin, followup_due: PhoneCall, sample_update: FlaskConical, desain_update: Palette, repeat_order: Repeat, pembayaran: Wallet, quotation: FileText, perbaikan_mesin: Wrench, perawatan_mesin: CalendarCheck, stok_sparepart: PackageMinus, pengajuan_pembelian: ShoppingCart, tiket: LifeBuoy, action_plan: Target, kendala_customer: MessageSquareWarning, analisa_teknik: Ruler, order_custom: ListTodo }
+const ICONS = { meeting_baru: CalendarDays, meeting_diubah: CalendarDays, meeting_reminder: CalendarClock, planning_pic: ClipboardList, planning_baru: ClipboardCheck, sistem: BellRing, prospek_baru: UserPlus, visit_reminder: MapPin, followup_due: PhoneCall, sample_update: FlaskConical, desain_update: Palette, repeat_order: Repeat, pembayaran: Wallet, quotation: FileText, perbaikan_mesin: Wrench, perawatan_mesin: CalendarCheck, stok_sparepart: PackageMinus, pengajuan_pembelian: ShoppingCart, tiket: LifeBuoy, action_plan: Target, kendala_customer: MessageSquareWarning, analisa_teknik: Ruler, order_custom: ListTodo, wa_agent: MessageCircle }
 
 // Dipanggil setelah aksi yang mungkin membuat notifikasi (lihat api() di ui.tsx) agar lonceng langsung diperbarui
 export const REFRESH_EVENT = 'pap-notif-refresh'
@@ -341,16 +341,16 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
         </div>
       )}
       {toasts.length > 0 && (
-        <div className="pap-toasts" aria-live="polite">
+        <div className="pap-ntoasts" aria-live="polite">
           {toasts.map((item) => {
             const Icon = ICONS[item.type as keyof typeof ICONS] ?? BellRing
             return (
-              <div key={item.id} className={`pap-toast ${item.type}`}>
-                <button className="pap-toast-main" onClick={() => activate(item)}>
+              <div key={item.id} className={`pap-ntoast ${item.type}`}>
+                <button className="pap-ntoast-main" onClick={() => activate(item)}>
                   <span className={`pap-notif-icon ${item.type}`}><Icon /></span>
                   <span className="pap-notif-text"><strong>{item.title}</strong>{item.body && <small>{item.body}</small>}</span>
                 </button>
-                <button className="pap-toast-close" aria-label="Tutup" onClick={() => dismissToast(item.id)}><X /></button>
+                <button className="pap-ntoast-close" aria-label="Tutup" onClick={() => dismissToast(item.id)}><X /></button>
               </div>
             )
           })}

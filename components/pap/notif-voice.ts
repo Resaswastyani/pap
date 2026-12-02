@@ -41,6 +41,10 @@ export function setVoiceEnabled(on: boolean) {
 let audio: AudioContext | null = null
 export function unlockAudio() {
   if (typeof window === 'undefined') return
+  // Tombol seperti Ctrl / Shift / Ctrl+Shift+I bukan "interaksi" bagi browser: jangan buat AudioContext dulu
+  // (mencegah peringatan "The AudioContext was not allowed to start" di konsol)
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation
+  if (activation && !activation.isActive) return
   const Ctx = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!audio && Ctx) audio = new Ctx()
   if (audio?.state === 'suspended') audio.resume().catch(() => undefined)
@@ -50,9 +54,10 @@ export function unlockAudio() {
 // Pasang sekali (NotificationCenter): siapkan audio pada klik / sentuhan / tombol pertama
 export function useAudioUnlock() {
   useEffect(() => {
-    window.addEventListener('pointerdown', unlockAudio, { passive: true })
-    window.addEventListener('keydown', unlockAudio)
-    return () => { window.removeEventListener('pointerdown', unlockAudio); window.removeEventListener('keydown', unlockAudio) }
+    // click: di HP sentuhan baru dihitung interaksi saat jari diangkat (pointerdown belum)
+    const events = ['pointerdown', 'click', 'keydown'] as const
+    for (const e of events) window.addEventListener(e, unlockAudio, { passive: true })
+    return () => { for (const e of events) window.removeEventListener(e, unlockAudio) }
   }, [])
 }
 

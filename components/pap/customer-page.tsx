@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronRight, FileText, Mail, MapPin, Pencil, Phone, Plus, Repeat, Search, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, FileText, ImageIcon, Mail, MapPin, Pencil, Phone, Plus, Repeat, Search, UserMinus, UserPlus, Users } from 'lucide-react'
 import { SECTOR_LABEL, SECTORS, type SectorKey } from '@/lib/sectors'
 import type { UserProfile } from '@/lib/users'
 import { AccurateSyncBar, formatRupiah } from './accurate'
 import { ProductDetail, ProductForm, type Product } from './product-page'
+import { pdfFirstPage } from './pdf-preview'
 import { CycleField, cycleText, type CycleInfo } from './customer-cycle'
 import { api, Field, formatDate, Modal, Notice, Pager, RowActions, FreshBadge, toast } from './ui'
 
@@ -38,6 +39,47 @@ export type Customer = CycleInfo & {
   crm_status: CrmStatus
 }
 type Invoice = { accurate_id: number; number: string | null; trans_date: string | null; total_amount: number | null; status: string | null }
+type DriveDesign = { id: string; name: string; mime: string; has_thumbnail: boolean; web_link: string | null; bulan: string | null; brand: string | null }
+
+// Gambar mini desain Master Data (thumbnail Google Drive lewat server)
+function DriveThumb({ file }: { file: DriveDesign }) {
+  const [failed, setFailed] = useState(false)
+  const canPreview = file.has_thumbnail || file.mime.startsWith('image/') || file.mime === 'application/pdf'
+  return (
+    <span className="pap-cust-thumb">
+      {canPreview && !failed
+        // aislop-ignore-next-line next/no-img-element -- thumbnail Drive privat lewat API (bukan aset statis)
+        ? <img src={`/api/master/designs/${encodeURIComponent(file.id)}/thumb?s=400`} alt={file.name} loading="lazy" onError={() => setFailed(true)} />
+        : <span className="pap-cust-noprev"><ImageIcon /><b>{file.name.split('.').pop()?.toUpperCase()}</b></span>}
+    </span>
+  )
+}
+
+type CustomerDesign = { id: number; product_id: number; name: string; mime: string; created_at: string; product_name: string }
+
+// Gambar mini desain: gambar langsung, PDF dirender halaman pertamanya
+function DesignThumb({ file }: { file: CustomerDesign }) {
+  const url = `/api/products/files/${file.id}`
+  const isPdf = file.mime === 'application/pdf'
+  const [pdfImage, setPdfImage] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!isPdf) return
+    let alive = true
+    pdfFirstPage(url, 360).then((r) => { if (alive) setPdfImage(r.src) }).catch(() => { if (alive) setFailed(true) })
+    return () => { alive = false }
+  }, [isPdf, url])
+  const src = isPdf ? pdfImage : url
+  return (
+    <span className="pap-cust-thumb">
+      {src && !failed
+        // aislop-ignore-next-line next/no-img-element -- desain privat lewat API (bukan aset statis)
+        ? <img src={src} alt={file.name} loading="lazy" onError={() => setFailed(true)} />
+        : isPdf && !failed ? <span className="pap-muted">Memuat…</span> : isPdf ? <FileText /> : <ImageIcon />}
+    </span>
+  )
+}
+
 type CustomerProduct = { id: number; kode: string | null; nama: string; jenis: string | null; status: string; file_count: number; last_order: string | null }
 
 const CRM_LABEL: Record<CrmStatus, string> = {
@@ -253,6 +295,8 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
   const [item, setItem] = useState<Customer | null>(null)
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [products, setProducts] = useState<CustomerProduct[]>([])
+  const [designs, setDesigns] = useState<CustomerDesign[]>([])
+  const [driveDesigns, setDriveDesigns] = useState<DriveDesign[]>([])
   const [can, setCan] = useState<{ edit: boolean; product: boolean; cycle?: boolean }>({ edit: false, product: false })
   const [error, setError] = useState('')
   const [productForm, setProductForm] = useState<Product | 'new' | null>(null)
@@ -260,10 +304,12 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
 
   const load = useCallback(async () => {
     try {
-      const res = await api<{ item: Customer; invoices: Invoice[]; products: CustomerProduct[]; can: { edit: boolean; product: boolean; cycle?: boolean } }>(`/api/customers/${id}`)
+      const res = await api<{ item: Customer; invoices: Invoice[]; products: CustomerProduct[]; designs: CustomerDesign[]; driveDesigns: DriveDesign[]; can: { edit: boolean; product: boolean; cycle?: boolean } }>(`/api/customers/${id}`)
       setItem(res.item)
       setInvoices(res.invoices)
       setProducts(res.products)
+      setDesigns(res.designs)
+      setDriveDesigns(res.driveDesigns)
       setCan(res.can)
     } catch (e) {
       setError((e as Error).message)
@@ -314,6 +360,31 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
             ))}
           </ul>
         ) : <p className="pap-muted">Belum ada data produk untuk customer ini.</p>}
+      </section>
+      <section className="pap-detail-section">
+        <h3>Desain produk ({driveDesigns.length + designs.length})</h3>
+        {driveDesigns.length + designs.length > 0 ? (
+          <ul className="pap-cust-designs">
+            {driveDesigns.map((file) => (
+              <li key={file.id}>
+                <a href={file.web_link ?? '#'} target="_blank" rel="noopener noreferrer" title={`${file.name} · buka di Google Drive`}>
+                  <DriveThumb file={file} />
+                  <strong>{file.brand ?? file.name}</strong>
+                  <small>{[file.name, file.bulan].filter(Boolean).join(' · ')}</small>
+                </a>
+              </li>
+            ))}
+            {designs.map((file) => (
+              <li key={file.id}>
+                <a href={`/api/products/files/${file.id}`} target="_blank" rel="noopener noreferrer" title={`${file.product_name} · ${file.name}`}>
+                  <DesignThumb file={file} />
+                  <strong>{file.product_name}</strong>
+                  <small>{file.name}</small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="pap-muted">Belum ada desain. Desain diambil otomatis dari Master Data › Logo & Desain (folder brand yang cocok dengan customer ini) dan dari file desain di Data Produk.</p>}
       </section>
       <section className="pap-detail-section">
         <h3>Faktur terakhir ({invoices.length})</h3>

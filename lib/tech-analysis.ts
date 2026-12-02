@@ -70,7 +70,7 @@ export function serializeAnalysis(r: Row) {
     id: Number(r.id), nomor: String(r.nomor), prospect_id: num(r.prospect_id), prospect_name: (r.prospect_name as string) ?? null, status: String(r.status) as TaStatus,
     product_id: num(r.product_id), sumber: (r.sumber as string) ?? null, customer_id: num(r.customer_id),
     so_accurate_id: num(r.so_accurate_id), so_number: (r.so_number as string) ?? null,
-    jumlah_gambar: num(r.jumlah_gambar), desain: parse<Desain[]>(r.desain, []), roto: (r.roto as 'dengan' | 'tanpa') ?? null,
+    jumlah_gambar: num(r.jumlah_gambar), campuran_bahan: (r.campuran_bahan as string) ?? null, aturan_packing: (r.aturan_packing as string) ?? null, desain: parse<Desain[]>(r.desain, []), roto: (r.roto as 'dengan' | 'tanpa') ?? null,
     tanggal_serah: (r.tanggal_serah as string) ?? null,
     nama_produk: String(r.nama_produk), nama_customer: String(r.nama_customer), jenis_plastik: (r.jenis_plastik as string) ?? null,
     panjang_cm: num(r.panjang_cm), lebar_cm: num(r.lebar_cm), tebal_mm: num(r.tebal_mm), print_jenis: (r.print_jenis as 'polos' | 'print') ?? null,
@@ -149,9 +149,17 @@ export async function nextAnalysisNumber() {
   return `${prefix}${String((Number(r?.n) || 0) + 1).padStart(4, '0')}`
 }
 
+// Angka format Indonesia: "2.000" / "12.500,5" (titik = ribuan) -> 2000 / 12500.5; "0,05" / "0.05" / "0.050" tetap desimal
+export function parseDecimal(v: unknown) {
+  if (typeof v === 'number') return v
+  let t = String(v).trim().replace(/\s+/g, '')
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.')
+  else t = t.replace(',', '.')
+  return Number(t)
+}
 const dec = (v: unknown, label: string, max = 1e9) => {
   if (v === null || v === undefined || v === '') return null
-  const n = Number(String(v).replace(',', '.'))
+  const n = parseDecimal(v)
   if (!Number.isFinite(n) || n < 0 || n > max) fail(400, `${label} tidak valid.`)
   return n
 }
@@ -176,14 +184,24 @@ export async function readMarketingSection(body: Record<string, unknown>) {
     extra.customer_id = c ? Number(c.id) : null
   }
   if ('so_accurate_id' in body) { extra.so_accurate_id = num(body.so_accurate_id); extra.so_number = str(body.so_number, 80) || null }
+  // Isian PPIC (jumlah gambar, campuran bahan baku) & aturan packing: hanya diubah bila dikirim
+  const ppic = Object.fromEntries(Object.entries({ ...readPpicSection(body), aturan_packing: str(body.aturan_packing, 5000) || null }).filter(([k]) => k in body))
   return {
     ...extra,
-    jumlah_gambar: dec(body.jumlah_gambar, 'Jumlah gambar per kantong', 100),
+    ...ppic,
     prospect_id: prospectId, nama_produk: nama_produk!, nama_customer: nama_customer!, jenis_plastik: str(body.jenis_plastik, 80) || null,
     panjang_cm: dec(body.panjang_cm, 'Panjang', 100000), lebar_cm: dec(body.lebar_cm, 'Lebar', 100000), tebal_mm: dec(body.tebal_mm, 'Tebal', 1000),
     print_jenis: print, jumlah_warna: print === 'print' ? dec(body.jumlah_warna, 'Jumlah warna print', 20) : null, kesulitan_print: str(body.kesulitan_print, 255) || null,
     spec_lainnya: str(body.spec_lainnya, 5000) || null, qty_order: dec(body.qty_order, 'Qty order', 1e12), qty_satuan: str(body.qty_satuan, 20) || 'kg',
     frekuensi: frek, rutin_bulan: frek === 'rutin' ? dec(body.rutin_bulan, 'Rutin per bulan', 120) : null, critical_to_quality: str(body.critical_to_quality, 5000) || null,
+  }
+}
+
+// Bagian PPIC: diisi PPIC baik untuk pengajuan dari Sales Order maupun dari Marketing
+export function readPpicSection(body: Record<string, unknown>) {
+  return {
+    jumlah_gambar: dec(body.jumlah_gambar, 'Jumlah gambar per kantong', 100),
+    campuran_bahan: str(body.campuran_bahan, 5000) || null,
   }
 }
 
@@ -236,6 +254,17 @@ async function usersOf(where: string) {
 }
 export const teknikUsers = () => usersOf("d.code = 'teknik'")
 export const direksiUsers = () => usersOf("d.code = 'general_manager'")
+
+// Pengajuan dari Marketing / Prospek / Data Produk diserahkan ke Teknik: PPIC diminta melengkapi jumlah gambar & campuran bahan baku
+export async function notifyPpicFill(a: { id: number; nomor: string; nama_produk: string; nama_customer: string; sumber?: string | null }, exclude?: number) {
+  if (a.sumber === 'ppic') return
+  const users = (await usersOf("d.code = 'ppic'")).filter((id) => id !== exclude)
+  if (!users.length) return
+  await pushToUsers(await notify(users, {
+    type: 'analisa_teknik', title: 'Lengkapi jumlah gambar & campuran bahan baku (PPIC)', body: `${a.nomor} · ${a.nama_produk} · ${a.nama_customer}`,
+    page: 'Analisa Teknik PPIC', pageId: a.id, refKey: `at:${a.id}:ppic-isi`,
+  }))
+}
 
 // Teknik / Direksi dibuka ke menu Analisa Teknik Order; Marketing (pembuat) ke prospeknya di menu Prospek
 export async function notifyAnalysis(userIds: (number | null)[], a: { id: number; nomor: string; nama_produk: string; nama_customer: string; prospect_id: number | null; sumber?: string | null }, title: string, key: string, exclude?: number, toProspect = false) {
@@ -296,6 +325,7 @@ export async function syncProspectAnalyses(prospectId: number, products: unknown
   const teknik = created.length ? await teknikUsers() : []
   for (const c of created) {
     await notifyAnalysis(teknik, { ...c, nama_customer: String(prospect.nama_usaha), prospect_id: prospectId }, 'Analisa teknik order baru dari Marketing', 'serah', user.id)
+    await notifyPpicFill({ ...c, nama_customer: String(prospect.nama_usaha), sumber: 'prospek' }, user.id)
   }
   return out
 }
@@ -332,6 +362,7 @@ export async function syncProductAnalysis(productId: number, teknik: unknown, us
   }
   if (created) {
     await notifyAnalysis(await teknikUsers(), { ...created, nama_produk: String(p.nama), nama_customer: String(p.customer ?? '-'), prospect_id: null }, 'Analisa teknik order baru (Data Produk)', 'serah', user.id)
+    await notifyPpicFill({ ...created, nama_produk: String(p.nama), nama_customer: String(p.customer ?? '-'), sumber: 'produk' }, user.id)
     return { status: 'diajukan' as const, nomor: created.nomor }
   }
   return { status: 'diperbarui' as const, nomor: String(cur!.nomor) }
@@ -348,7 +379,7 @@ export async function prospectAnalysisSheets(prospectId: number, user: UserProfi
   const blank = (nama_produk: string, extra: Record<string, unknown> = {}): TechAnalysis => ({
     id: 0, nomor: 'Belum diajukan', prospect_id: prospectId, prospect_name: String(p.nama_usaha), status: 'draft', tanggal_serah: null,
     nama_produk, nama_customer: String(p.nama_usaha), jenis_plastik: null, panjang_cm: null, lebar_cm: null, tebal_mm: null, print_jenis: null, jumlah_warna: null,
-    kesulitan_print: null, spec_lainnya: null, qty_order: null, qty_satuan: 'kg', frekuensi: null, rutin_bulan: null, critical_to_quality: null,
+    kesulitan_print: null, spec_lainnya: null, qty_order: null, qty_satuan: 'kg', frekuensi: null, rutin_bulan: null, critical_to_quality: null, jumlah_gambar: null, campuran_bahan: null, aturan_packing: null,
     proses: defaultProses(), bisa_produksi: null, penjelasan_produksi: null, kesulitan_kualitas: null, penjelasan_kualitas: null, catatan_lain: null,
     teknik_oleh: null, teknik_name: null, teknik_at: null, rekomendasi_direksi: null, direksi_oleh: null, direksi_name: null, direksi_at: null,
     created_by: user.id, created_name: user.name, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...extra,

@@ -12,6 +12,7 @@ export const ACTION_KEYS = Object.keys(MENU_ACTIONS) as MenuAction[]
 // diizinkan di salah satu menu yang dimiliki user.
 export const API_MENUS: [string, MenuKey[]][] = [
   ['/api/prospects', ['prospek']],
+  ['/api/wa', ['wa-agent']],
   ['/api/visits', ['visit']],
   ['/api/samples', ['sample']],
   ['/api/designs', ['desain']],
