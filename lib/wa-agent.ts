@@ -305,8 +305,12 @@ async function quotationContext(c: Row) {
   }
   const [rows] = await db.query<Row[]>(
     `SELECT q.id, q.nomor, q.kepada, q.status, DATE_FORMAT(q.tanggal, '%Y-%m-%d') AS tanggal, q.berlaku_hari,
-       DATEDIFF(DATE_ADD(q.tanggal, INTERVAL q.berlaku_hari DAY), CURDATE()) AS sisa_hari, q.pakai_ppn, q.ppn_persen, q.dp_persen, q.ongkir, LEFT(q.syarat, 400) AS syarat
-     FROM quotations q WHERE q.status NOT IN ('ditolak', 'batal') AND (${where.join(' OR ')}) ORDER BY q.tanggal DESC, q.id DESC LIMIT 3`, args,
+       DATE_FORMAT(DATE_ADD(q.tanggal, INTERVAL q.berlaku_hari DAY), '%Y-%m-%d') AS berlaku_sampai, q.pakai_ppn, q.ppn_persen, q.dp_persen,
+       q.pakai_ongkir, q.ongkir_per_kg, LEFT(q.syarat, 400) AS syarat
+     FROM quotations q
+     -- Harga ikut harga bahan baku / ongkir: hanya penawaran resmi (dikirim / diterima) yang MASIH BERLAKU; draft & kedaluwarsa tidak dipakai
+     WHERE q.status IN ('dikirim', 'diterima') AND DATE_ADD(q.tanggal, INTERVAL q.berlaku_hari DAY) >= CURDATE()
+       AND (${where.join(' OR ')}) ORDER BY q.tanggal DESC, q.id DESC LIMIT 3`, args,
   )
   if (!rows.length) return null
   const [items] = await db.query<Row[]>(
@@ -315,10 +319,10 @@ async function quotationContext(c: Row) {
   )
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
   return rows.map((q) => ({
-    nomor: q.nomor, kepada: q.kepada, status: q.status, tanggal: q.tanggal,
-    berlaku: Number(q.sisa_hari) >= 0 ? `masih berlaku ${q.sisa_hari} hari lagi` : 'sudah lewat masa berlaku',
-    harga: q.pakai_ppn ? `belum termasuk PPN ${Number(q.ppn_persen)}%` : 'tanpa PPN',
-    dp_persen: num(q.dp_persen), ongkir: num(q.ongkir), syarat: q.syarat ?? null,
+    nomor: q.nomor, kepada: q.kepada, status: q.status, tanggal: q.tanggal, berlaku_sampai: q.berlaku_sampai,
+    ppn: q.pakai_ppn ? `harga belum termasuk PPN ${Number(q.ppn_persen)}%` : 'tanpa PPN',
+    ongkir: q.pakai_ongkir && q.ongkir_per_kg ? `ongkir Rp ${Number(q.ongkir_per_kg).toLocaleString('id-ID')} / kg (terpisah dari harga barang)` : 'harga belum termasuk ongkir',
+    dp_persen: num(q.dp_persen), syarat: q.syarat ?? null,
     item: items.filter((i) => i.quotation_id === q.id).map((i) => ({
       produk: i.nama_produk, spesifikasi: i.spesifikasi ?? null,
       ukuran: [num(i.lebar_cm), num(i.panjang_cm), num(i.gusset_cm)].filter((x) => x).join(' x ') || null,
@@ -404,7 +408,8 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - Pertanyaan produk umum (mis. "ada plastik HD?", "mau plastik hd untuk laundry", "jual kantong PP?") DIJAWAB sendiri: PAP memproduksi jenis itu (custom ukuran, ketebalan, cetak logo), lalu tanyakan kebutuhannya (ukuran, ketebalan, jumlah, cetak/polos). Ini BUKAN perlu_manusia. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
-- HARGA dari penawaran_harga (menu Quotation PAP untuk customer ini): bila customer menanyakan harga produk yang ADA di penawaran itu (jenis / ukuran / tebal cocok), jawab dengan harga satuan dari penawaran + keterangan PPN + nomor penawaran, mis. "Untuk PP Kantong uk. 30 x 40 x 06 sesuai penawaran QT-2611-0011 harganya Rp 32.000 / kg belum termasuk PPN 11% ya Bu". Bila penawaran sudah lewat masa berlaku, sebutkan harga itu sebagai harga penawaran sebelumnya dan bilang akan dikonfirmasi ulang ke tim. Ini BUKAN perlu_manusia. Jangan memberi harga untuk produk / ukuran yang tidak ada di penawaran, jangan menghitung harga sendiri, jangan menyebut HPP.
+- HARGA dari penawaran_harga (hanya penawaran resmi yang MASIH BERLAKU untuk customer ini): harga plastik berubah mengikuti bahan baku, ongkir & pajak, jadi pakai HANYA bila customer menanyakan harga produk yang SAMA PERSIS dengan item penawaran (jenis, ukuran, tebal, cetak) untuk penawaran itu. Jawab: harga satuan + nomor penawaran + berlaku sampai + PPN + ongkir sesuai data, mis. "Untuk PP Kantong uk. 30 x 40 x 06 sesuai penawaran QT-2611-0011 (berlaku s.d. 15 Des) harganya Rp 32.000 / kg, belum termasuk PPN 11% dan ongkir ya Bu". Ini BUKAN perlu_manusia.
+- Produk baru / ukuran, tebal, cetak berbeda / jumlah jauh berbeda dari penawaran / tidak ada penawaran yang berlaku: JANGAN sebut harga lama dan jangan menghitung sendiri (harga mengikuti bahan baku & ongkir terbaru); bilang tim Marketing akan buatkan penawaran harga terbaru, perlu_manusia true. Jangan pernah menyebut HPP.
 - perlu_manusia: true HANYA bila customer minta harga yang tidak ada di penawaran_harga, minta penawaran baru, nego / diskon, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.${s.rekening_ada ? '' : ' Info rekening & QRIS BELUM diisi di sistem. HANYA untuk pesan yang menanyakan rekening / cara bayar / QRIS: kirim_rekening false, perlu_manusia true, balas bahwa tim akan segera mengirimkan info pembayarannya (jangan bilang "dikirim di pesan berikutnya"). Pesan lain tidak terpengaruh aturan ini.'}
