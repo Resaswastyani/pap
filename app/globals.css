@@ -291,19 +291,19 @@ textarea.pap-input { resize:vertical; line-height:1.55; }
 .pap-notif-text strong { font-size:12px; line-height:1.35; }
 .pap-notif-text small { color:var(--pap-muted); font-size:11px; line-height:1.4; }
 .pap-notif-text time { color:var(--pap-muted); font-size:10px; }
-.pap-toasts { position:fixed; right:20px; bottom:20px; z-index:60; display:flex; flex-direction:column; gap:10px; width:min(360px, calc(100vw - 32px)); }
-.pap-toast { display:flex; align-items:flex-start; gap:4px; padding:4px; border:1px solid var(--pap-border); border-left:4px solid #7c5cfc; border-radius:12px; background:var(--pap-surface); color:var(--pap-text); box-shadow:0 16px 40px rgb(0 0 0 / .2); animation:pap-toast-in .25s ease; }
-.pap-toast.meeting_reminder { border-left-color:#ef5a3c; }
-.pap-toast.planning_pic { border-left-color:#1db98a; }
-.pap-toast-main { display:flex; flex:1; align-items:flex-start; gap:10px; min-width:0; padding:8px; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
-.pap-toast-close { display:grid; place-items:center; flex:none; width:28px; height:28px; border:0; border-radius:8px; background:transparent; color:var(--pap-muted); cursor:pointer; }
-.pap-toast-close svg { width:14px; height:14px; }
+.pap-ntoasts { position:fixed; right:20px; bottom:96px; z-index:2001; display:flex; flex-direction:column; gap:10px; width:min(360px, calc(100vw - 32px)); }
+.pap-ntoast { display:flex; align-items:flex-start; gap:4px; padding:4px; border:1px solid var(--pap-border); border-left:4px solid #7c5cfc; border-radius:12px; background:var(--pap-surface); color:var(--pap-text); box-shadow:0 16px 40px rgb(0 0 0 / .2); animation:pap-toast-in .25s ease; }
+.pap-ntoast.meeting_reminder { border-left-color:#ef5a3c; }
+.pap-ntoast.planning_pic { border-left-color:#1db98a; }
+.pap-ntoast-main { display:flex; flex:1; align-items:flex-start; gap:10px; min-width:0; padding:8px; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+.pap-ntoast-close { display:grid; place-items:center; flex:none; width:28px; height:28px; border:0; border-radius:8px; background:transparent; color:var(--pap-muted); cursor:pointer; }
+.pap-ntoast-close svg { width:14px; height:14px; }
 @keyframes pap-toast-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
-@media (max-width:800px) { .pap-toasts { right:16px; bottom:84px; left:16px; width:auto; } .pap-notif-panel { position:fixed; top:72px; right:12px; left:12px; width:auto; } }
+@media (max-width:800px) { .pap-ntoasts { right:16px; bottom:84px; left:16px; width:auto; } .pap-notif-panel { position:fixed; top:72px; right:12px; left:12px; width:auto; } }
 
 /* Notifikasi: konfirmasi planning dibuat & status push aktif */
 .pap-notif-icon.planning_baru { background:rgb(29 185 138 / .14); color:#0f9c74; }
-.pap-toast.planning_baru { border-left-color:#1db98a; }
+.pap-ntoast.planning_baru { border-left-color:#1db98a; }
 .pap-notif-hint.ok { color:#0f9c74; }
 .pap-notif-hint .pap-inline-icon { vertical-align:-2px; }
 .pap-notif-enable:disabled { opacity:.6; cursor:wait; }
@@ -373,7 +373,8 @@ textarea.pap-input { resize:vertical; line-height:1.55; }
 .pap-push-banner-actions { display:flex; flex-direction:column; gap:6px; }
 .pap-push-banner-actions .pap-primary-button, .pap-push-banner-actions .pap-btn { justify-content:center; min-height:34px; padding:0 14px; font-size:12px; }
 .pap-notif-icon.sistem { background:rgb(124 92 252 / .12); color:#7050e7; }
-.pap-toast.sistem { border-left-color:#7c5cfc; }
+.pap-ntoast.sistem { border-left-color:#7c5cfc; }
+.pap-ntoast.wa_agent { border-left-color:#1db98a; }
 .pap-notif-status { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin:0 16px 8px; }
 .pap-notif-status .pap-notif-hint { margin:0; }
 .pap-notif-test { color:var(--pap-muted); font-size:11px; line-height:1.4; }

@@ -341,16 +341,16 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
         </div>
       )}
       {toasts.length > 0 && (
-        <div className="pap-toasts" aria-live="polite">
+        <div className="pap-ntoasts" aria-live="polite">
           {toasts.map((item) => {
             const Icon = ICONS[item.type as keyof typeof ICONS] ?? BellRing
             return (
-              <div key={item.id} className={`pap-toast ${item.type}`}>
-                <button className="pap-toast-main" onClick={() => activate(item)}>
+              <div key={item.id} className={`pap-ntoast ${item.type}`}>
+                <button className="pap-ntoast-main" onClick={() => activate(item)}>
                   <span className={`pap-notif-icon ${item.type}`}><Icon /></span>
                   <span className="pap-notif-text"><strong>{item.title}</strong>{item.body && <small>{item.body}</small>}</span>
                 </button>
-                <button className="pap-toast-close" aria-label="Tutup" onClick={() => dismissToast(item.id)}><X /></button>
+                <button className="pap-ntoast-close" aria-label="Tutup" onClick={() => dismissToast(item.id)}><X /></button>
               </div>
             )
           })}
