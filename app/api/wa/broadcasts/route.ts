@@ -30,8 +30,14 @@ export const POST = handle(async (request: Request) => {
   const number = await loadNumber(Number(b.number_id) || 0)
   const where = ['w.number_id = ?', 'w.opt_out = 0', 'w.last_in_at IS NOT NULL', "w.jid NOT LIKE '%@g.us'"]
   const args: unknown[] = [number.id]
-  if (target.label) where.push('w.label = ?'), args.push(target.label)
-  if (target.utm_source) where.push('w.utm_source = ?'), args.push(target.utm_source)
+  if (target.label) {
+    where.push('w.label = ?')
+    args.push(target.label)
+  }
+  if (target.utm_source) {
+    where.push('w.utm_source = ?')
+    args.push(target.utm_source)
+  }
   if (target.hanya_customer) where.push('w.customer_id IS NOT NULL')
   const [ids] = await db.query<RowDataPacket[]>(`SELECT w.id FROM wa_contacts w WHERE ${where.join(' AND ')} LIMIT 2000`, args)
   if (b.preview === true) return NextResponse.json({ total: ids.length })

@@ -119,6 +119,7 @@ async function forward(s, msg) {
 
 async function connect(s) {
   if (s.stopped) return
+  // aislop-ignore-next-line react-hooks/rules-of-hooks -- fungsi Baileys (bukan React hook) yang namanya diawali "use"
   const { state: auth, saveCreds } = await useMultiFileAuthState(authDir(s.id))
   // Versi WhatsApp Web terbaru (versi bawaan Baileys bisa kedaluwarsa -> ditolak server dengan kode 405)
   if (!waVersion) {
@@ -139,7 +140,7 @@ async function connect(s) {
       s.connection = 'open'; s.qr = null
       const id = sock.user?.id ?? ''
       s.me = { id, phone: jidDecode(id)?.user ?? null, name: sock.user?.name ?? null }
-      console.log(`Nomor ${s.id} tersambung`, s.me.phone)
+      logger.warn({ n: s.id, phone: s.me.phone }, 'WhatsApp tersambung')
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode
@@ -162,28 +163,33 @@ async function connect(s) {
 }
 
 // Broadcast per nomor: ambil satu pesan dari SIMPAP, kirim, laporkan, lalu jeda (acak 80–140% dari pengaturan)
+// Kirim satu pesan broadcast lalu laporkan hasilnya ke SIMPAP
+async function sendOutboxItem(s, item) {
+  let ok = false, waId = null, error = null
+  try {
+    await s.sock.sendPresenceUpdate('composing', item.jid).catch(() => {})
+    await sleep(1500 + Math.random() * 2500)
+    const contents = item.media
+      ? mediaContent(await broadcastMedia(item.broadcast_id), item.media.mime, item.media.name, item.text)
+      : [{ text: item.text }]
+    const r = await sendAll(s.sock, item.jid, contents)
+    ok = true; waId = r?.key?.id ?? null
+  } catch (e) { error = e.message }
+  await simpap('/api/wa/outbox', { id: item.id, ok, wa_id: waId, error })
+}
+
+// Satu putaran broadcast; mengembalikan lama jeda sebelum putaran berikutnya (ms)
+async function broadcastTick(s) {
+  if (s.connection !== 'open') return 30_000
+  const { item, jeda } = await simpap(`/api/wa/outbox?n=${s.id}`)
+  if (!item) return 30_000
+  await sendOutboxItem(s, item)
+  return Math.round((Number(jeda) || 20) * 1000 * (0.8 + Math.random() * 0.6))
+}
+
 async function broadcastLoop(s) {
   while (!s.stopped) {
-    let wait = 30_000
-    try {
-      if (s.connection === 'open') {
-        const { item, jeda } = await simpap(`/api/wa/outbox?n=${s.id}`)
-        if (item) {
-          let ok = false, waId = null, error = null
-          try {
-            await s.sock.sendPresenceUpdate('composing', item.jid).catch(() => {})
-            await sleep(1500 + Math.random() * 2500)
-            const contents = item.media
-              ? mediaContent(await broadcastMedia(item.broadcast_id), item.media.mime, item.media.name, item.text)
-              : [{ text: item.text }]
-            const r = await sendAll(s.sock, item.jid, contents)
-            ok = true; waId = r?.key?.id ?? null
-          } catch (e) { error = e.message }
-          await simpap('/api/wa/outbox', { id: item.id, ok, wa_id: waId, error })
-          wait = Math.round((Number(jeda) || 20) * 1000 * (0.8 + Math.random() * 0.6))
-        }
-      }
-    } catch (e) { logger.warn({ e: e.message }, 'broadcast') }
+    const wait = await broadcastTick(s).catch((e) => { logger.warn({ e: e.message }, 'broadcast'); return 30_000 })
     await sleep(wait)
   }
 }
@@ -261,7 +267,7 @@ http.createServer(async (req, res) => {
   } catch (e) {
     return send(res, 500, { error: e.message })
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`wa-gateway di 127.0.0.1:${PORT} -> ${SIMPAP_URL}`))
+}).listen(PORT, '127.0.0.1', () => logger.warn({ port: PORT, simpap: SIMPAP_URL }, 'wa-gateway berjalan'))
 
 migrateLegacyAuth().catch((e) => console.error('migrasi sesi', e)).finally(syncLoop)
 retryLoop()

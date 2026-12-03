@@ -484,8 +484,8 @@ async function askGeminiOnce(system: string, parts: Record<string, unknown>[]): 
       const out = JSON.parse(text) as AiResult
       if (!isLabel(out.label)) out.label = 'lainnya'
       return out
-    } catch {
-      console.error('[wa-agent] JSON AI tidak valid')
+    } catch (e) {
+      console.error('[wa-agent] JSON AI tidak valid', model, (e as Error).message)
     }
   }
   return null
@@ -764,7 +764,7 @@ export async function broadcastResult(recipientId: number, ok: boolean, waId: st
   const [[r]] = await db.query<Row[]>('SELECT broadcast_id, contact_id FROM wa_broadcast_recipients WHERE id = ?', [recipientId])
   if (!r) return
   await db.query('UPDATE wa_broadcast_recipients SET status = ?, error = ?, sent_at = NOW() WHERE id = ?', [ok ? 'terkirim' : 'gagal', error?.slice(0, 255) ?? null, recipientId])
-  await db.query(`UPDATE wa_broadcasts SET ${ok ? 'terkirim = terkirim + 1' : 'gagal = gagal + 1'} WHERE id = ?`, [r.broadcast_id])
+  await db.query('UPDATE wa_broadcasts SET terkirim = terkirim + ?, gagal = gagal + ? WHERE id = ?', [ok ? 1 : 0, ok ? 0 : 1, r.broadcast_id])
   if (ok) {
     const [[b]] = await db.query<Row[]>('SELECT pesan, lampiran_nama, lampiran_mime FROM wa_broadcasts WHERE id = ?', [r.broadcast_id])
     // Lampiran broadcast tidak disalin ke tiap pesan (hemat ruang); cukup nama file-nya

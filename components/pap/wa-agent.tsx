@@ -351,6 +351,7 @@ function VerifyDialog({ p, onClose, onDone }: { p: PayRow; onClose: () => void; 
 
 // ---------- Broadcast ----------
 type BcRow = { id: number; number_nama: string; nama: string; pesan: string; lampiran_nama: string | null; target: { label?: string | null; utm_source?: string | null; hanya_customer?: boolean }; status: string; total: number; terkirim: number; gagal: number; created_at: string; created_name: string | null; finished_at: string | null }
+// aislop-ignore-next-line complexity/function-too-long -- tabel broadcast + aksi mulai / jeda / batal / kirim uji dalam satu komponen
 function Broadcasts({ numbers }: { numbers: WaNum[] }) {
   const [items, setItems] = useState<BcRow[] | null>(null)
   const [creating, setCreating] = useState(false)
@@ -500,7 +501,7 @@ function Links({ numbers }: { numbers: WaNum[] }) {
                 <td>{l.klik}</td>
                 <td>{l.chat}</td>
                 <td>{l.jadi_crm}</td>
-                <td>
+                <td aria-label={`Aksi link ${l.nama}`}>
                   <div className="pap-inline-actions">
                     <button type="button" className="pap-btn" onClick={() => { navigator.clipboard?.writeText(l.url); setCopied(l.code); setTimeout(() => setCopied(''), 1500) }}><Copy /> {copied === l.code ? 'Disalin' : 'Salin'}</button>
                     <button type="button" className="pap-btn" onClick={() => toggle(l)}>{l.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
@@ -535,7 +536,7 @@ function LinkForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose: () 
         <Field label="Arahkan ke nomor *"><select className="pap-select" required value={v.number_id} onChange={set('number_id')}>{numbers.filter((n) => n.aktif).map((n) => <option key={n.id} value={n.id}>{n.nama}{n.phone ? ` (+${n.phone})` : ''}</option>)}</select></Field>
         <Field label="Nama link *"><input className="pap-input" required maxLength={150} value={v.nama} onChange={set('nama')} placeholder="mis. Iklan IG kantong HD Desember" /></Field>
         <div className="pap-form-grid">
-          <Field label="utm_source *"><input className="pap-input" required maxLength={100} list="pap-wa-src" value={v.utm_source} onChange={set('utm_source')} placeholder="instagram" /><datalist id="pap-wa-src">{['instagram', 'facebook', 'tiktok', 'google', 'website', 'tokopedia', 'shopee', 'brosur'].map((x) => <option key={x} value={x} />)}</datalist></Field>
+          <Field label="utm_source *"><input className="pap-input" required maxLength={100} list="pap-wa-src" value={v.utm_source} onChange={set('utm_source')} placeholder="instagram" /><datalist id="pap-wa-src">{['instagram', 'facebook', 'tiktok', 'google', 'website', 'tokopedia', 'shopee', 'brosur'].map((x) => <option key={x} value={x}>{x}</option>)}</datalist></Field>
           <Field label="utm_medium"><input className="pap-input" maxLength={100} value={v.utm_medium} onChange={set('utm_medium')} placeholder="cpc / bio / organic" /></Field>
           <Field label="utm_campaign"><input className="pap-input" maxLength={150} value={v.utm_campaign} onChange={set('utm_campaign')} placeholder="promo-hd-des" /></Field>
           <Field label="utm_content"><input className="pap-input" maxLength={150} value={v.utm_content} onChange={set('utm_content')} placeholder="video-1" /></Field>

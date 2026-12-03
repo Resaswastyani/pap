@@ -14,8 +14,14 @@ export const GET = handle(async (request: Request) => {
   const p = new URL(request.url).searchParams
   const where: string[] = []
   const args: unknown[] = []
-  if (JENIS.includes(p.get('jenis') ?? '')) where.push('t.jenis = ?'), args.push(p.get('jenis'))
-  if (STATUS.includes(p.get('status') ?? '')) where.push('t.status = ?'), args.push(p.get('status'))
+  if (JENIS.includes(p.get('jenis') ?? '')) {
+    where.push('t.jenis = ?')
+    args.push(p.get('jenis'))
+  }
+  if (STATUS.includes(p.get('status') ?? '')) {
+    where.push('t.status = ?')
+    args.push(p.get('status'))
+  }
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT t.id, t.nomor, t.contact_id, t.jenis, t.judul, t.detail, t.status, t.catatan, t.visit_id, t.complaint_id,
        DATE_FORMAT(t.jadwal, '%Y-%m-%d %H:%i') AS jadwal, DATE_FORMAT(t.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,

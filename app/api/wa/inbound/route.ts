@@ -6,7 +6,8 @@ import { checkGatewaySecret, processInbound, saveInbound, type InboundPayload } 
 // Diproses AI setelah respons dikirim agar gateway tidak menunggu.
 export const POST = handle(async (request: Request) => {
   checkGatewaySecret(request)
-  const saved = await saveInbound((await readJson(request)) as unknown as InboundPayload)
+  const body: Partial<InboundPayload> = await readJson(request)
+  const saved = await saveInbound({ ...body, id: String(body.id ?? ''), jid: String(body.jid ?? '') })
   if (saved && !saved.fromMe) {
     after(() => processInbound(saved.contactId, saved.messageId).catch((e) => console.error('[wa-agent] proses', e)))
   }

@@ -12,9 +12,15 @@ export const GET = handle(async (request: Request) => {
   const where: string[] = []
   const args: unknown[] = []
   const q = str(p.get('q'), 100)
-  if (q) where.push('(w.nama LIKE ? OR w.push_name LIKE ? OR w.phone LIKE ? OR c.name LIKE ? OR pr.nama_usaha LIKE ?)'), args.push(...Array(5).fill(`%${q}%`))
+  if (q) {
+    where.push('(w.nama LIKE ? OR w.push_name LIKE ? OR w.phone LIKE ? OR c.name LIKE ? OR pr.nama_usaha LIKE ?)')
+    args.push(...Array(5).fill(`%${q}%`))
+  }
   const label = p.get('label')
-  if (label && label in WA_LABELS) where.push('w.label = ?'), args.push(label)
+  if (label && label in WA_LABELS) {
+    where.push('w.label = ?')
+    args.push(label)
+  }
   if (p.get('belum_dibaca') === '1') where.push('w.unread > 0')
   const nomor = Number(p.get('nomor')) || null
   if (nomor) {

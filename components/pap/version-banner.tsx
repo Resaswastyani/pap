@@ -41,7 +41,7 @@ export function VersionBanner() {
 
   if (!info || dismissed === info.version) return null
   return (
-    <div className="pap-version-banner" role="status">
+    <div className="pap-version-banner" aria-live="polite">
       <div className="pap-version-main">
         <Sparkles />
         <div>

@@ -1482,7 +1482,7 @@
       "rule": "jsx-a11y/no-autofocus",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "f0c41c78d6ae6036",
+      "fingerprint": "0a9c53007168f120",
       "count": 1
     },
     {
@@ -1496,14 +1496,14 @@
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "cf33577c12f6f2b2",
+      "fingerprint": "0a9c53007168f120",
       "count": 1
     },
     {
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "f0c41c78d6ae6036",
+      "fingerprint": "cf33577c12f6f2b2",
       "count": 1
     },
     {
@@ -5032,6 +5032,13 @@
       "engine": "ai-slop",
       "file": "lib/users.ts",
       "fingerprint": "952fded37cb0a950",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "lib/wa-agent.ts",
+      "fingerprint": "message:96b0128c3491727f",
       "count": 1
     },
     {
