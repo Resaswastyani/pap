@@ -3,3 +3,8 @@ pmOnFail: ignore
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
+
+# Celah keamanan pada dependency turunan aislop (devDependency, bukan aplikasi): paksa versi yang sudah ditambal
+overrides:
+  cross-spawn: ^7.1.2
+  tar: ^8.0.5
