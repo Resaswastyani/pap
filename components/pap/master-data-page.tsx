@@ -254,8 +254,8 @@ function DesignViewer({ file, canManage, onClose, onChanged }: { file: DesignFil
       </dl>
       {canManage && (
         <div className="pap-inline-panel">
-          <strong>Hubungkan folder &quot;{file.brand ?? '—'}&quot; ke customer</strong>
-          <p className="pap-muted">Semua file di folder brand yang sama ikut terhubung.</p>
+          <strong>Hubungkan file ini ke customer</strong>
+          <p className="pap-muted">Hanya file &quot;{file.name}&quot; yang berubah; file lain tidak ikut. Satu file hanya untuk satu customer, satu customer boleh punya banyak file.</p>
           <CustomerSelect value={customer} onChange={setCustomer} />
           <div className="pap-inline-actions">
             {file.customer_id && <button className="pap-btn" disabled={busy} onClick={() => link(null)}>Lepas / cocokkan otomatis</button>}
