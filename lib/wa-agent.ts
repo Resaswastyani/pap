@@ -375,6 +375,7 @@ type AiResult = {
   pembayaran?: { nominal?: number | null; tanggal?: string | null; bank?: string | null; referensi?: string | null; pengirim?: string | null } | null
   balasan?: string | null
   kirim_rekening?: boolean
+  penutup?: boolean
   perlu_manusia?: boolean
 }
 
@@ -411,6 +412,7 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - HARGA dari penawaran_harga (hanya penawaran resmi yang MASIH BERLAKU untuk customer ini): harga plastik berubah mengikuti bahan baku, ongkir & pajak, jadi pakai HANYA bila customer menanyakan harga produk yang SAMA PERSIS dengan item penawaran (jenis, ukuran, tebal, cetak) untuk penawaran itu. Jawab: harga satuan + nomor penawaran + berlaku sampai + PPN + ongkir sesuai data, mis. "Untuk PP Kantong uk. 30 x 40 x 06 sesuai penawaran QT-2611-0011 (berlaku s.d. 15 Des) harganya Rp 32.000 / kg, belum termasuk PPN 11% dan ongkir ya Bu". Ini BUKAN perlu_manusia.
 - Produk baru / ukuran, tebal, cetak berbeda / jumlah jauh berbeda dari penawaran / tidak ada penawaran yang berlaku: JANGAN sebut harga lama dan jangan menghitung sendiri (harga mengikuti bahan baku & ongkir terbaru); bilang tim Marketing akan buatkan penawaran harga terbaru, perlu_manusia true. Jangan pernah menyebut HPP.
 - perlu_manusia: true HANYA bila customer minta harga yang tidak ada di penawaran_harga, minta penawaran baru, nego / diskon, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
+- penutup: true bila pesan customer hanya ucapan penutup / tanda terima (terima kasih, oke, siap, baik, noted, ditunggu) TANPA pertanyaan atau permintaan baru.
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.${s.rekening_ada ? '' : ' Info rekening & QRIS BELUM diisi di sistem. HANYA untuk pesan yang menanyakan rekening / cara bayar / QRIS: kirim_rekening false, perlu_manusia true, balas bahwa tim akan segera mengirimkan info pembayarannya (jangan bilang "dikirim di pesan berikutnya"). Pesan lain tidak terpengaruh aturan ini.'}
 
@@ -434,6 +436,7 @@ const SCHEMA = {
     pembayaran: { type: 'OBJECT', nullable: true, properties: { nominal: { type: 'NUMBER', nullable: true }, tanggal: { type: 'STRING', nullable: true }, bank: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, pengirim: { type: 'STRING', nullable: true } } },
     balasan: { type: 'STRING', nullable: true },
     kirim_rekening: { type: 'BOOLEAN', nullable: true },
+    penutup: { type: 'BOOLEAN', nullable: true },
     perlu_manusia: { type: 'BOOLEAN' },
   },
   required: ['label', 'balasan', 'perlu_manusia'],
@@ -610,16 +613,31 @@ export async function processInbound(contactId: number, messageId: number, retry
   }
 
   if (ai.perlu_manusia) await notifyUsers(it, 'Chat WhatsApp perlu dibalas tim', `${who}: ${String(m.teks ?? '[gambar]').slice(0, 120)}`, `wa:human:${messageId}`)
-  await autoReply(c, ai, contactId)
+  await autoReply(c, ai, contactId, isClosing(ai, m.teks))
+}
+
+// Pesan penutup singkat ("baik terima kasih", "oke siap", "makasih kak") tanpa pertanyaan baru
+// Pesan dianggap penutup bila SEMUA katanya kata penutup / sapaan (maks 8 kata), atau AI menandainya penutup & pesannya pendek.
+const CLOSING_WORDS = new Set(('baik oke ok okay okey siap sip iya ya yah noted mantap terima kasih terimakasih makasih thanks thank you thx tq ' +
+  'ditunggu tunggu sama segera banyak sekali sebelumnya juga aja saja deh dong nih lah kak ka kakak bu ibu pak bapak mas mbak min admin gan sist').split(' '))
+function isClosing(ai: AiResult, teks: unknown) {
+  const t = String(teks ?? '').trim().toLowerCase()
+  if (!t || t.includes('?') || t.length > 80) return false
+  const words = t.replace(/[^a-z\s-]/g, ' ').replace(/(.)\1{2,}/g, '$1').replace(/(a|e)\1+$/gm, '$1').split(/[\s-]+/).filter(Boolean)
+    .map((w) => w.replace(/(.)\1+$/, '$1')) // "yaa" -> "ya", "okee" -> "oke"
+  if (words.length && words.length <= 8 && words.every((w) => CLOSING_WORDS.has(w))) return true
+  return ai.penutup === true && t.length <= 40
 }
 
 // Balasan otomatis: setiap pesan customer dibalas bila diaktifkan untuk nomornya dan AI tidak dijeda untuk kontak ini.
 // Perlu manusia (harga, nego, kepastian stok / kirim, marah): tim diberi notifikasi; AI mengirim balasan penahan
 // yang menyesuaikan percakapan ("akan dibantu tim", tanpa janji harga). Tim bisa menekan Jeda AI untuk mengambil alih.
 // Boleh membalas otomatis: aktif untuk nomornya, AI tidak dijeda, bukan opt-out,
-// dan tim tidak sedang membalas sendiri (dari HP / inbox) dalam 3 menit terakhir (AI tidak ikut menyela)
-async function canAutoReply(c: Row) {
+// dan tim tidak sedang membalas sendiri (dari HP / inbox) dalam 3 menit terakhir (AI tidak ikut menyela),
+// kecuali pesan penutup singkat (terima kasih / oke / siap): tetap dibalas singkat agar chat tidak menggantung
+async function canAutoReply(c: Row, closing = false) {
   if (!c.number_auto_reply || c.ai_paused || c.opt_out) return false
+  if (closing) return true
   const [[team]] = await db.query<Row[]>("SELECT 1 FROM wa_messages WHERE contact_id = ? AND arah = 'out' AND sumber IN ('hp', 'manual') AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [c.id])
   return !team
 }
@@ -649,8 +667,8 @@ async function aiUnavailable(c: Row, messageId: number) {
 
 // AI tetap tidak menulis balasan (setelah diminta ulang): pakai balasan penahan standar agar customer tetap dijawab
 const HOLD_REPLY = 'Baik Kak, untuk hal tersebut kami cek dulu ke tim terkait ya. Mohon ditunggu sebentar, segera kami kabari 🙏🏻'
-async function autoReply(c: Row, ai: AiResult, contactId: number) {
-  if (!(await canAutoReply(c))) return
+async function autoReply(c: Row, ai: AiResult, contactId: number, closing = false) {
+  if (!(await canAutoReply(c, closing))) return
   const reply = ai.balasan?.trim() || HOLD_REPLY
   if (reply) {
     await sendToContact(contactId, reply.slice(0, 2000), 'ai', null).catch((e) => console.error('[wa-agent] balas', (e as Error).message))
