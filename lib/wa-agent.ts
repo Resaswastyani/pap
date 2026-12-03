@@ -12,6 +12,7 @@ import { db } from '@/lib/db'
 import { normalizePhone } from '@/lib/marketing'
 import { notify } from '@/lib/notifications'
 import { PRODUCT_OF_CUSTOMER } from '@/lib/products'
+import { relevantExamples } from '@/lib/wa-train'
 import { pushToUsers } from '@/lib/push'
 import type { UserProfile } from '@/lib/users'
 
@@ -406,6 +407,7 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - status_order: jawab HANYA dari data Accurate yang diberikan (SO & faktur). Bila tidak ada datanya, katakan akan dicek tim.
 - balasan: WAJIB selalu diisi (pesan customer boleh tanpa tanda tanya, singkat, atau salah ketik; tetap dijawab). Singkat, sopan, bahasa Indonesia, maksimal 4 kalimat, tanpa janji harga/stok yang tidak ada di data.
 - Riwayat berisi balasan tim PAP (sumber "PAP") — jaga kesinambungan dan jangan bertentangan dengan jawaban tim.
+- contoh_balasan_tim = contoh asli cara tim PAP membalas pesan serupa (hasil latihan & koreksi). TIRU gaya bahasa, panjang, sapaan, dan cara menjawabnya semirip mungkin (contoh hasil koreksi paling diutamakan). Fakta di contoh (harga, qty, tanggal, nomor PO, nama) milik customer lain: JANGAN dipakai kecuali cocok dengan data customer ini.
 - Pertanyaan produk umum (mis. "ada plastik HD?", "mau plastik hd untuk laundry", "jual kantong PP?") DIJAWAB sendiri: PAP memproduksi jenis itu (custom ukuran, ketebalan, cetak logo), lalu tanyakan kebutuhannya (ukuran, ketebalan, jumlah, cetak/polos). Ini BUKAN perlu_manusia. Untuk pembayaran: terima kasih, bukti sedang diverifikasi tim Accounting. Untuk janji temu: konfirmasi akan dicek jadwal tim Marketing.
 - Objek sesuai label WAJIB diisi: label janji_temu -> janji_temu, komplain -> komplain (judul singkat + deskripsi lengkap), status_order -> order, pembayaran -> pembayaran.
 - kirim_rekening: true bila customer menanyakan cara bayar / nomor rekening / QRIS (bukan saat mengirim bukti transfer). Sistem otomatis mengirim rekening & gambar QRIS yang sesuai (PPN / Non PPN), jadi JANGAN tulis nomor rekening di balasan; cukup bilang rekening & QRIS dikirim di pesan berikutnya.
@@ -699,6 +701,8 @@ async function aiInput(c: Row, m: Row) {
     data_accurate: await accurateContext(c.customer_id ? Number(c.customer_id) : null),
     penawaran_harga: await quotationContext(c),
     produk_customer: products.map((p) => [p.nama, p.kode, p.jenis].filter(Boolean).join(' · ')),
+    // Contoh balasan asli tim PAP yang paling mirip (menu Latih AI): tiru gayanya
+    contoh_balasan_tim: await relevantExamples(String(m.teks ?? '')),
     riwayat: history.reverse().map((h) => `${h.t} ${h.arah === 'in' ? 'Customer' : `PAP${h.sumber === 'ai' ? ' (AI)' : ''}`}: ${[file(h), h.teks ?? ''].filter(Boolean).join(' ')}`),
   }
   const mime = String(m.media_mime ?? '')
