@@ -2,11 +2,12 @@
 
 // "Latih AI" untuk AI Agent WhatsApp: contoh balasan asli tim PAP yang ditiru AI (koreksi, balasan tim, impor chat, manual).
 import { useCallback, useEffect, useState } from 'react'
-import { GraduationCap, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { GraduationCap, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from 'lucide-react'
 import { api, confirmDialog, Field, Modal, Notice } from './ui'
 
 type Example = { id: number; pertanyaan: string; balasan: string; sumber: 'koreksi' | 'tim' | 'impor' | 'manual'; catatan: string | null; aktif: boolean; created_at: string; created_name: string | null }
 type Counts = Record<string, { total: number; aktif: number }>
+type Auto = { aktif: boolean; terakhir: string | null; hasil: number }
 const SUMBER: Record<string, string> = { koreksi: 'Koreksi', tim: 'Balasan tim', impor: 'Impor chat', manual: 'Manual' }
 const TONE: Record<string, string> = { koreksi: 'success', tim: 'info', impor: 'neutral', manual: 'warning' }
 
@@ -96,6 +97,8 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
 export function TrainTab() {
   const [items, setItems] = useState<Example[] | null>(null)
   const [counts, setCounts] = useState<Counts>({})
+  const [auto, setAuto] = useState<Auto | null>(null)
+  const [learning, setLearning] = useState(false)
   const [q, setQ] = useState('')
   const [sumber, setSumber] = useState('')
   const [adding, setAdding] = useState(false)
@@ -107,11 +110,18 @@ export function TrainTab() {
       const p = new URLSearchParams()
       if (q.trim()) p.set('q', q.trim())
       if (sumber) p.set('sumber', sumber)
-      const r = await api<{ items: Example[]; counts: Counts }>(`/api/wa/examples?${p}`)
-      setItems(r.items); setCounts(r.counts); setError('')
+      const r = await api<{ items: Example[]; counts: Counts; otomatis: Auto }>(`/api/wa/examples?${p}`)
+      setItems(r.items); setCounts(r.counts); setAuto(r.otomatis); setError('')
     } catch (e) { setError((e as Error).message) }
   }, [q, sumber])
   useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t) }, [load, q])
+  async function learnNow() {
+    setLearning(true)
+    try { await api('/api/wa/examples', { method: 'POST', json: { pelajari: true } }); load() } catch (e) { setError((e as Error).message) } finally { setLearning(false) }
+  }
+  async function setOtomatis(on: boolean) {
+    try { await api('/api/wa/examples', { method: 'POST', json: { otomatis: on } }); load() } catch (e) { setError((e as Error).message) }
+  }
   async function toggle(x: Example) {
     try { await api(`/api/wa/examples/${x.id}`, { method: 'PATCH', json: { aktif: !x.aktif }, toast: false }); load() } catch (e) { setError((e as Error).message) }
   }
@@ -133,6 +143,14 @@ export function TrainTab() {
         </div>
       </div>
       {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+      {auto && (
+        <div className="pap-wa-train-auto">
+          <label className="pap-ma-check"><input type="checkbox" checked={auto.aktif} onChange={(e) => setOtomatis(e.target.checked)} /> Belajar otomatis tiap hari (01.00 WIB) dari balasan tim di Inbox / HP</label>
+          <small>{auto.terakhir ? `Terakhir ${auto.terakhir}: ${auto.hasil} contoh baru` : 'Belum pernah berjalan'}</small>
+          <span className="pap-spacer" />
+          <button type="button" className="pap-btn" disabled={learning} onClick={learnNow}><RefreshCw /> {learning ? 'Mempelajari...' : 'Pelajari sekarang'}</button>
+        </div>
+      )}
       <div className="pap-filters">
         <label className="pap-filter-search"><Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari pesan / balasan..." /></label>
         <select className="pap-select" value={sumber} onChange={(e) => setSumber(e.target.value)} aria-label="Sumber contoh">

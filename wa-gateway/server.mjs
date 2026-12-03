@@ -216,11 +216,13 @@ async function sync() {
   for (const id of want) if (!sessions.has(id)) startSession(id)
   for (const id of Array.from(sessions.keys())) if (!want.has(id)) await stopSession(id)
 }
-// Minta SIMPAP memproses ulang pesan yang gagal diproses AI (kuota / server AI sibuk)
+// Minta SIMPAP memproses ulang pesan yang gagal diproses AI (kuota / server AI sibuk) tiap 2 menit,
+// dan tiap 30 menit memicu Latih AI otomatis (SIMPAP sendiri yang membatasi sekali sehari mulai 01.00 WIB)
 async function retryLoop() {
-  for (;;) {
+  for (let n = 1; ; n++) {
     await sleep(120_000)
     await simpap('/api/wa/retry', {}).catch((e) => logger.warn({ e: e.message }, 'retry AI'))
+    if (n % 15 === 0) await simpap('/api/wa/learn', {}).catch((e) => logger.warn({ e: e.message }, 'latih AI'))
   }
 }
 async function syncLoop() {

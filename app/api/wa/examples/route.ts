@@ -4,7 +4,7 @@ import { logActivity } from '@/lib/activity'
 import { fail, handle, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
 import { requireWaAgent } from '@/lib/wa-agent'
-import { chatPairs, parseChatExport, type ExampleSource } from '@/lib/wa-train'
+import { chatPairs, learnFromTeam, parseChatExport, type ExampleSource } from '@/lib/wa-train'
 
 // Daftar contoh balasan untuk melatih AI: ?q= (cari di pesan / balasan), ?sumber=
 export const GET = handle(async (request: Request) => {
@@ -28,18 +28,30 @@ export const GET = handle(async (request: Request) => {
      FROM wa_examples e LEFT JOIN users u ON u.id = e.created_by ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY e.id DESC LIMIT 300`, args,
   )
   const [counts] = await db.query<RowDataPacket[]>('SELECT sumber, COUNT(*) AS n, SUM(aktif) AS aktif FROM wa_examples GROUP BY sumber')
+  const [set] = await db.query<RowDataPacket[]>("SELECT k, v FROM wa_settings WHERE k IN ('latih_otomatis', 'latih_terakhir', 'latih_hasil')")
+  const s = new Map(set.map((r) => [String(r.k), String(r.v ?? '')]))
   return NextResponse.json({
+    otomatis: { aktif: s.get('latih_otomatis') !== '0', terakhir: s.get('latih_terakhir') || null, hasil: Number(s.get('latih_hasil')) || 0 },
     items: rows.map((r) => ({ ...r, aktif: !!r.aktif })),
     counts: Object.fromEntries(counts.map((c) => [String(c.sumber), { total: Number(c.n), aktif: Number(c.aktif) }])),
   })
 })
 
+// Pelajari sekarang dari balasan tim 7 hari terakhir: { pelajari: true }; saklar belajar otomatis tiap hari: { otomatis: boolean }
 // Tambah satu contoh: { pertanyaan, balasan, sumber: 'koreksi' | 'tim' | 'manual' }
 // Impor export chat WhatsApp: { impor: '<isi .txt>', pap: '<nama pengirim tim PAP>', catatan, preview?: true }
 export const POST = handle(async (request: Request) => {
   const user = await requireUser()
   requireWaAgent(user)
   const b = await readJson(request)
+  if (b.pelajari === true) {
+    const n = await learnFromTeam(7)
+    return NextResponse.json({ ok: true, total: n, toast: n ? `${n} balasan tim baru dipelajari AI.` : 'Tidak ada balasan tim baru untuk dipelajari.' })
+  }
+  if (typeof b.otomatis === 'boolean') {
+    await db.query("INSERT INTO wa_settings (k, v) VALUES ('latih_otomatis', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [b.otomatis ? '1' : '0'])
+    return NextResponse.json({ ok: true, toast: b.otomatis ? 'Belajar otomatis tiap hari diaktifkan.' : 'Belajar otomatis dimatikan.' })
+  }
   if (typeof b.impor === 'string') {
     const raw = b.impor.slice(0, 5_000_000)
     const { senders, msgs } = parseChatExport(raw)

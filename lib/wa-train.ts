@@ -1,6 +1,6 @@
 // "Latih AI" untuk AI Agent WhatsApp: contoh balasan asli tim PAP (few-shot).
 // Setiap pesan masuk, contoh yang paling mirip dipilih lalu disertakan ke AI agar meniru gaya bahasa tim.
-import type { RowDataPacket } from 'mysql2'
+import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import { db } from '@/lib/db'
 
 type Row = RowDataPacket & Record<string, unknown>
@@ -83,4 +83,62 @@ export function chatPairs(raw: string, papName: string, max = 400) {
     pairs.push({ pertanyaan, balasan })
   }
   return pairs
+}
+
+// ---------- Belajar otomatis dari balasan tim (tiap hari) ----------
+const IS_SYSTEM_TEXT = /^\*Rekening |_Balas STOP bila tidak ingin/ // pesan otomatis (kirim rekening / uji broadcast), bukan gaya tim
+
+// Pasangan "pesan customer -> balasan tim" dari inbox beberapa hari terakhir yang belum dipelajari
+export async function learnFromTeam(days = 3) {
+  const [contacts] = await db.query<Row[]>(
+    `SELECT DISTINCT m.contact_id FROM wa_messages m WHERE m.arah = 'out' AND m.sumber IN ('hp', 'manual') AND m.teks IS NOT NULL
+       AND m.created_at > NOW() - INTERVAL ? DAY AND m.created_at < NOW() - INTERVAL 10 MINUTE
+       AND NOT EXISTS (SELECT 1 FROM wa_examples e WHERE e.message_id = m.id)`, [days],
+  )
+  let added = 0
+  for (const c of contacts) {
+    const [rows] = await db.query<Row[]>(
+      `SELECT id, arah, sumber, teks, UNIX_TIMESTAMP(created_at) DIV 60 AS at FROM wa_messages
+       WHERE contact_id = ? AND created_at > NOW() - INTERVAL ? DAY ORDER BY id`, [c.contact_id, days + 1],
+    )
+    // Blok: pesan customer / balasan tim beruntun (<= 30 menit); balasan AI & broadcast memutus blok
+    const blocks: { kind: 'customer' | 'tim' | 'lain'; text: string; start: number; end: number; firstId: number }[] = []
+    for (const r of rows) {
+      const kind = r.arah === 'in' ? 'customer' : r.sumber === 'hp' || r.sumber === 'manual' ? 'tim' : 'lain'
+      const text = String(r.teks ?? '').trim()
+      const at = Number(r.at)
+      const last = blocks[blocks.length - 1]
+      if (last && last.kind === kind && kind !== 'lain' && at - last.end <= 30) { if (text) last.text += `\n${text}`; last.end = at }
+      else blocks.push({ kind, text, start: at, end: at, firstId: Number(r.id) })
+    }
+    for (let i = 1; i < blocks.length; i++) {
+      const a = blocks[i]
+      if (a.kind !== 'tim') continue
+      // Lewati balasan AI / broadcast yang terselip (tim melengkapi jawaban AI): cari pesan customer sebelumnya
+      let j = i - 1
+      while (j > 0 && blocks[j].kind === 'lain') j--
+      const q = blocks[j]
+      if (q.kind !== 'customer' || a.start - q.end > 180) continue
+      if (!q.text || !a.text || IS_SYSTEM_TEXT.test(a.text)) continue
+      const [res] = await db.query<ResultSetHeader>(
+        "INSERT IGNORE INTO wa_examples (pertanyaan, balasan, sumber, catatan, message_id) VALUES (?, ?, 'tim', 'Belajar otomatis dari inbox', ?)",
+        [q.text.slice(-500), a.text.slice(0, 800), a.firstId],
+      )
+      added += res.affectedRows
+    }
+  }
+  return added
+}
+
+// Dipanggil berkala oleh gateway: sekali sehari mulai jam 01.00 WIB (bila "Belajar otomatis" aktif)
+export async function dailyLearning() {
+  const [rows] = await db.query<Row[]>("SELECT k, v FROM wa_settings WHERE k IN ('latih_otomatis', 'latih_terakhir')")
+  const s = new Map(rows.map((r) => [String(r.k), String(r.v ?? '')]))
+  if (s.get('latih_otomatis') === '0') return null
+  const wib = new Date(Date.now() + 7 * 3600e3)
+  const today = wib.toISOString().slice(0, 10)
+  if (wib.getUTCHours() < 1 || s.get('latih_terakhir') === today) return null
+  const added = await learnFromTeam(3)
+  await db.query("INSERT INTO wa_settings (k, v) VALUES ('latih_terakhir', ?), ('latih_hasil', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [today, String(added)])
+  return added
 }

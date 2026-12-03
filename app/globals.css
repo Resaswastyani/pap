@@ -3829,6 +3829,8 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-example p { margin:0; white-space:pre-wrap; word-break:break-word; }
 .pap-wa-example-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; }
 .pap-wa-example-foot small { color:var(--pap-muted); }
+.pap-wa-train-auto { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 20px 12px; padding:10px 14px; border:1px dashed rgb(124 92 252 / .4); border-radius:12px; background:rgb(124 92 252 / .05); }
+.pap-wa-train-auto small { color:var(--pap-muted); }
 .pap-wa-train-preview { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
 .pap-wa-file { display:inline-flex; align-items:center; gap:6px; font-weight:600; word-break:break-all; }
 .pap-wa-file svg { width:16px; height:16px; flex:none; }
