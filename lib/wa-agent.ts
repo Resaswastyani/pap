@@ -13,6 +13,7 @@ import { normalizePhone } from '@/lib/marketing'
 import { notify } from '@/lib/notifications'
 import { PRODUCT_OF_CUSTOMER } from '@/lib/products'
 import { relevantExamples } from '@/lib/wa-train'
+import { generalProducts, PRODUK_UMUM_DEFAULT } from '@/lib/wa-catalog'
 import { pushToUsers } from '@/lib/push'
 import type { UserProfile } from '@/lib/users'
 
@@ -55,6 +56,7 @@ export async function getSettings() {
     bayar_nonppn: m.get('bayar_nonppn') ?? m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
     batas_ukuran: m.get('batas_ukuran') || BATAS_UKURAN_DEFAULT,
+    produk_umum: m.get('produk_umum') ?? PRODUK_UMUM_DEFAULT, // kata kunci nama barang print umum (satu per baris)
     // Ada info rekening / QRIS yang bisa dikirim otomatis?
     rekening_ada: ['bayar_ppn', 'bayar_nonppn', 'bayar_ppn_qris', 'bayar_nonppn_qris', 'info_pembayaran'].some((k) => !!m.get(k)?.trim()),
     broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
@@ -418,6 +420,11 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
 ${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.${s.rekening_ada ? '' : ' Info rekening & QRIS BELUM diisi di sistem. HANYA untuk pesan yang menanyakan rekening / cara bayar / QRIS: kirim_rekening false, perlu_manusia true, balas bahwa tim akan segera mengirimkan info pembayarannya (jangan bilang "dikirim di pesan berikutnya"). Pesan lain tidak terpengaruh aturan ini.'}
 
+PRODUK PRINT UMUM (produk_print_umum di konteks): motif print standar siap jual (mis. HD Jinjing Gusset Print Biru / Orange / Ungu / Pink / Green Yellow), BUKAN custom. Print custom = print logo / nama usaha customer sendiri.
+- Bila customer menanyakan print umum / motif yang sudah ada / plastik print tanpa logo sendiri / "yang ready": sebutkan pilihan motif & ukuran dari produk_print_umum dan statusnya (ready / sedang kosong). JANGAN sebut jumlah stok (kg), JANGAN sebut harga (bila ditanya harga -> perlu_manusia true, tim yang menginfokan). Motif / ukuran yang kosong: bilang sedang kosong dan akan dicek tim kapan tersedia.
+- Bila customer ingin print logo / nama usahanya sendiri: itu custom (ikuti aturan produk custom & batas ukuran).
+- Bila customer belum jelas mau print umum atau custom: tanyakan, sebutkan dua pilihan itu secara singkat.
+
 BATAS UKURAN PRODUKSI PAP (lebar & ketebalan yang bisa dibuat):
 ${s.batas_ukuran}
 - Penulisan tebal: "03" / "0.03 mm" / "0,03" / "30 mikron" = 0,03 mm; "08" = 0,08 mm. Ukuran ditulis lebar x panjang (x gusset) x tebal; yang dibatasi lebar & tebal.
@@ -701,6 +708,8 @@ async function aiInput(c: Row, m: Row) {
     data_accurate: await accurateContext(c.customer_id ? Number(c.customer_id) : null),
     penawaran_harga: await quotationContext(c),
     produk_customer: products.map((p) => [p.nama, p.kode, p.jenis].filter(Boolean).join(' · ')),
+    // Produk print umum + status stok (ready / kosong) dari Accurate (hanya baca)
+    produk_print_umum: await generalProducts((await getSettings()).produk_umum),
     // Contoh balasan asli tim PAP yang paling mirip (menu Latih AI): tiru gayanya
     contoh_balasan_tim: await relevantExamples(String(m.teks ?? '')),
     riwayat: history.reverse().map((h) => `${h.t} ${h.arah === 'in' ? 'Customer' : `PAP${h.sumber === 'ai' ? ' (AI)' : ''}`}: ${[file(h), h.teks ?? ''].filter(Boolean).join(' ')}`),

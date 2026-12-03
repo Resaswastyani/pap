@@ -492,7 +492,7 @@ function BroadcastForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose
 // ---------- Koneksi & pengaturan ----------
 type NumberRow = WaNum & { connection: string; qr: string | null; me: { phone: string | null; name: string | null } | null }
 type NumbersRes = { configured: boolean; error: string | null; items: NumberRow[] }
-type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; batas_ukuran: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
+type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; batas_ukuran: string; produk_umum: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
 const CONN: Record<string, string> = { open: 'Tersambung', qr: 'Menunggu scan QR', connecting: 'Menyambungkan...', logged_out: 'Perangkat dilepas, scan QR baru', unreachable: 'Gateway tidak bisa dihubungi', off: 'Gateway belum dikonfigurasi', nonaktif: 'Nonaktif' }
 function Koneksi({ onNumbers }: { onNumbers: () => void }) {
   const [nums, setNums] = useState<NumbersRes | null>(null)
@@ -549,6 +549,10 @@ function Koneksi({ onNumbers }: { onNumbers: () => void }) {
             <Field label="Batas ukuran produksi untuk jawaban AI (lebar & tebal per jenis plastik)" full>
               <textarea className="pap-input" rows={5} maxLength={2000} value={form.batas_ukuran} onChange={(e) => setForm({ ...form, batas_ukuran: e.target.value })} />
               <small className="pap-hint">Dalam batas: AI menjawab bisa dibuat. Di luar batas: AI bilang perlu trial dulu & tim diberi notifikasi. Kosongkan lalu simpan untuk kembali ke standar.</small>
+            </Field>
+            <Field label="Produk print umum (kata kunci nama barang di Accurate, satu per baris)" full>
+              <textarea className="pap-input" rows={5} maxLength={1000} value={form.produk_umum} onChange={(e) => setForm({ ...form, produk_umum: e.target.value })} placeholder={'PRINT BIRU\nPRINT ORANGE'} />
+              <small className="pap-hint">Barang jadi di Accurate yang namanya mengandung kata kunci ini dianggap print umum (motif standar, bukan custom). AI menyebut motif & ukuran yang tersedia dan status ready / kosong, tanpa jumlah stok & harga.</small>
             </Field>
             <Field label="Info perusahaan untuk jawaban AI (jam kerja, alamat, produk)" full><textarea className="pap-input" rows={3} maxLength={2000} value={form.info_perusahaan} onChange={(e) => setForm({ ...form, info_perusahaan: e.target.value })} /></Field>
             <div className="pap-inline-actions"><span className="pap-spacer" /><button type="button" className="pap-primary-button" disabled={busy} onClick={save}>{busy ? 'Menyimpan...' : 'Simpan pengaturan'}</button></div>
