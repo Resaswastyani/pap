@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Paperclip, Pause, Play, Plus, Send, ShieldCheck, Users } from 'lucide-react'
+import { Clock, Gauge, Megaphone, Paperclip, Pause, Play, Plus, Send, Shuffle, Sparkles, UserX, Users, X } from 'lucide-react'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
 import { LampiranPicker, pastedFile, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
 import type { WaNum } from './wa-agent'
@@ -14,6 +14,16 @@ type BcRow = {
   status: string; total: number; terkirim: number; gagal: number; created_at: string; created_name: string | null; finished_at: string | null
 }
 type Labels = Record<string, string>
+export type Kantor = { buka: boolean; lanjut: string }
+
+const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+// "2026-12-03 14:45:50" (WIB) -> "14.45" bila hari ini, selain itu "Jum 09.00"
+function kapan(at: string | Date) {
+  const d = typeof at === 'string' ? new Date(`${at.replace(' ', 'T')}+07:00`) : at
+  const w = new Date(d.getTime() + 7 * 3600e3), now = new Date(Date.now() + 7 * 3600e3)
+  const jam = `${String(w.getUTCHours()).padStart(2, '0')}.${String(w.getUTCMinutes()).padStart(2, '0')}`
+  return w.toISOString().slice(0, 10) === now.toISOString().slice(0, 10) ? jam : `${HARI[w.getUTCDay()]} ${jam}`
+}
 
 export function broadcastInfo(n: WaNum) {
   const b = n.broadcast
@@ -21,11 +31,49 @@ export function broadcastInfo(n: WaNum) {
   const u = b.usage
   const pakai = u ? `${u.jam}/${b.kuota_jam} per jam · ${u.hari}/${b.kuota_hari} per 24 jam${u.hp ? ` (${u.hp} dari HP)` : ''}` : ''
   if (!b.boleh) return 'Tidak dipakai broadcast'
-  return [b.siap ? 'Siap kirim' : `${b.alasan}${b.sampai ? ` · lanjut ${b.sampai.slice(5, 16)}` : ''}`, pakai].filter(Boolean).join(' · ')
+  return [b.siap ? 'Siap kirim' : `${b.alasan}${b.sampai ? ` · lanjut ${kapan(b.sampai)}` : ''}`, pakai].filter(Boolean).join(' · ')
 }
 
+function Meter({ label, used, max }: { label: string; used: number; max: number }) {
+  const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0
+  return (
+    <div className="pap-bc-meter">
+      <div><span>{label}</span><b>{used}<small>/{max}</small></b></div>
+      <i><em className={pct >= 100 ? 'full' : pct >= 80 ? 'high' : ''} style={{ width: `${pct}%` }} /></i>
+    </div>
+  )
+}
+
+// Kartu status satu nomor: siap / menunggu / dijeda, pemakaian kuota per jam & 24 jam
+function NumberStatus({ n }: { n: WaNum }) {
+  const b = n.broadcast
+  const putus = !!n.connection && n.connection !== 'open'
+  const state = !b?.boleh ? 'off' : putus ? 'wait' : b.siap ? 'ok' : b.alasan?.includes('beruntun') ? 'stop' : 'wait'
+  const badge = !b?.boleh ? 'Tidak dipakai' : putus ? 'Belum tersambung' : { off: '', ok: 'Siap kirim', wait: 'Menunggu', stop: 'Dijeda' }[state]
+  return (
+    <div className={`pap-bc-num ${state}`}>
+      <div className="pap-bc-num-head">
+        <div><b>{n.nama}</b><small>{n.phone ? `+${n.phone}` : 'Nomor belum ditautkan'}</small></div>
+        <span className="pap-bc-badge"><i />{badge}</span>
+      </div>
+      {b?.boleh ? (
+        <>
+          <Meter label="1 jam terakhir" used={b.usage?.jam ?? 0} max={b.kuota_jam} />
+          <Meter label="24 jam terakhir" used={b.usage?.hari ?? 0} max={b.kuota_hari} />
+          <p className="pap-bc-num-foot">
+            {putus ? 'Scan QR di Koneksi & pengaturan agar bisa mengirim' : state === 'ok' ? `Sisa ${Math.max(0, Math.min(b.kuota_jam - (b.usage?.jam ?? 0), b.kuota_hari - (b.usage?.hari ?? 0)))} pesan jam ini` : `${b.alasan}${b.sampai ? ` · lanjut ${kapan(b.sampai)}` : ''}`}
+            {b.usage?.hp ? ` · ${b.usage.hp} dari HP` : ''}
+          </p>
+        </>
+      ) : <p className="pap-bc-num-foot">Aktifkan &quot;Boleh dipakai broadcast&quot; di Koneksi & pengaturan.</p>}
+    </div>
+  )
+}
+
+const STATUS: Record<string, [string, string]> = { draft: ['Draft', 'neutral'], berjalan: ['Berjalan', 'info'], selesai: ['Selesai', 'success'], dibatalkan: ['Dibatalkan', 'neutral'] }
+
 // aislop-ignore-next-line complexity/function-too-long -- tabel broadcast + status nomor + aksi mulai / jeda / batal / kirim uji dalam satu komponen
-export function Broadcasts({ numbers, labels, jamKerja }: { numbers: WaNum[]; labels: Labels; jamKerja: string }) {
+export function Broadcasts({ numbers, labels, jamKerja, kantor }: { numbers: WaNum[]; labels: Labels; jamKerja: string; kantor: Kantor | null }) {
   const [items, setItems] = useState<BcRow[] | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -41,47 +89,75 @@ export function Broadcasts({ numbers, labels, jamKerja }: { numbers: WaNum[]; la
     try { await api(`/api/wa/broadcasts/${b.id}`, { method: 'PATCH', json: { action } }); load() } catch (e) { setError((e as Error).message) }
   }
   const target = (b: BcRow) => [
-    `dari ${b.number_nama}`, b.jenis === 'sapa' ? 'sapa prospek' : null, b.personalisasi ? 'personal AI' : null,
-    b.target.pilihan ? `${b.target.pilihan} dipilih` : b.target.label ? labels[b.target.label] : 'Semua label',
+    b.target.pilihan ? `${b.target.pilihan} kontak dipilih` : b.target.label ? labels[b.target.label] : 'Semua kontak',
     b.target.utm_source && `UTM ${b.target.utm_source}`, b.target.hanya_customer && 'hanya customer',
   ].filter(Boolean).join(' · ')
+  const aktif = numbers.filter((n) => n.aktif)
   return (
-    <div className="pap-table-card">
-      <div className="pap-card-head">
-        <div><h2>Broadcast & sapa prospek</h2><p>Hanya ke kontak yang pernah chat ke nomor pengirim dan tidak membalas STOP. Dikirim satu per satu dengan jeda acak, hanya di jam kerja ({jamKerja} WIB), dan berhenti sendiri bila kuota nomor habis (pesan dari HP ikut dihitung). Pakai {'{nama}'} untuk nama kontak.</p></div>
-        <button className="pap-primary-button" onClick={() => setCreating(true)}><Plus /> Broadcast baru</button>
+    <div className="pap-bc">
+      <div className="pap-table-card">
+        <div className="pap-card-head">
+          <div><h2><Megaphone className="pap-inline-icon" /> Broadcast & sapa prospek</h2><p>Kirim info atau sapa ulang kontak yang pernah chat. Dikirim bertahap agar nomor WhatsApp tetap aman.</p></div>
+          <button className="pap-primary-button" onClick={() => setCreating(true)}><Plus /> Broadcast baru</button>
+        </div>
+        <div className="pap-bc-rules">
+          <span className={`pap-bc-rule ${kantor ? (kantor.buka ? 'open' : 'closed') : ''}`}>
+            <Clock /><span><b>{kantor ? (kantor.buka ? 'Sedang jam kerja' : `Di luar jam kerja · lanjut ${kapan(kantor.lanjut)}`) : 'Jam kerja'}</b><small>{jamKerja} WIB</small></span>
+          </span>
+          <span className="pap-bc-rule"><Gauge /><span><b>Kuota per nomor</b><small>Pesan dari HP ikut dihitung</small></span></span>
+          <span className="pap-bc-rule"><Shuffle /><span><b>Jeda acak antar pesan</b><small>Tidak terlihat seperti robot</small></span></span>
+          <span className="pap-bc-rule"><UserX /><span><b>Balas STOP dihormati</b><small>Kontak STOP otomatis dilewati</small></span></span>
+        </div>
+        {error && <Notice onClose={() => setError('')}>{error}</Notice>}
+        <div className="pap-bc-nums">{aktif.map((n) => <NumberStatus key={n.id} n={n} />)}</div>
       </div>
-      {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-      <div className="pap-wa-quota">
-        {numbers.filter((n) => n.aktif).map((n) => (
-          <div key={n.id} className={`pap-wa-quota-item ${n.broadcast?.boleh ? (n.broadcast.siap ? 'ok' : 'wait') : 'off'}`}>
-            <b><ShieldCheck className="pap-inline-icon" /> {n.nama}</b><small>{broadcastInfo(n)}</small>
+
+      <div className="pap-table-card">
+        <div className="pap-card-head"><div><h2>Riwayat broadcast</h2><p>Draft dikirim setelah tombol Mulai ditekan. Coba dulu dengan Kirim uji ke nomor sendiri.</p></div></div>
+        {items && !items.length ? (
+          <div className="pap-bc-empty">
+            <span><Megaphone /></span>
+            <b>Belum ada broadcast</b>
+            <p>Buat broadcast pertama: pilih nomor pengirim, tulis pesan, lalu pilih penerima dari kontak yang pernah chat.</p>
+            <button className="pap-primary-button" onClick={() => setCreating(true)}><Plus /> Buat broadcast</button>
           </div>
-        ))}
-      </div>
-      <div className="pap-table-wrap">
-        <table>
-          <thead><tr><th>Broadcast</th><th>Target</th><th>Progres</th><th>Status</th><th aria-label="Aksi" /></tr></thead>
-          <tbody>
-            {(items ?? []).map((b) => (
-              <tr key={b.id}>
-                <td><b>{b.nama}</b><div className="pap-cell-sub">{b.lampiran_nama && <><Paperclip className="pap-inline-icon" /> {b.lampiran_nama} · </>}{b.pesan.slice(0, 120)}</div><div className="pap-cell-sub">{b.created_name} · {formatDate(b.created_at, true)}</div></td>
-                <td className="pap-cell-sub">{target(b)}</td>
-                <td>{b.terkirim}/{b.total} terkirim{b.gagal ? <div className="pap-cell-sub">{b.gagal} gagal</div> : null}</td>
-                <td><span className={`pap-status ${b.status === 'selesai' ? 'success' : b.status === 'berjalan' ? 'info' : b.status === 'dibatalkan' ? 'neutral' : 'warning'}`}>{b.status}</span></td>
-                <td>
-                  <div className="pap-inline-actions">
-                    <button type="button" className="pap-btn" onClick={() => setUji(b)} title="Kirim isi broadcast ini ke satu nomor untuk dicek dulu"><Send /> Kirim uji</button>
-                    {b.status === 'draft' && <button type="button" className="pap-btn" onClick={() => act(b, 'mulai')}><Play /> Mulai</button>}
-                    {b.status === 'berjalan' && <button type="button" className="pap-btn" onClick={() => act(b, 'jeda')}><Pause /> Jeda</button>}
-                    {(b.status === 'draft' || b.status === 'berjalan') && <button type="button" className="pap-btn danger" onClick={() => act(b, 'batal')}>Batal</button>}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {items && !items.length && <div className="pap-empty">Belum ada broadcast.</div>}
+        ) : (
+          <div className="pap-table-wrap">
+            <table className="pap-bc-table">
+              <thead><tr><th>Broadcast</th><th>Pengirim & penerima</th><th>Progres</th><th>Status</th><th aria-label="Aksi" /></tr></thead>
+              <tbody>
+                {(items ?? []).map((b) => {
+                  const pct = b.total ? Math.round(((b.terkirim + b.gagal) / b.total) * 100) : 0
+                  const [st, tone] = STATUS[b.status] ?? [b.status, 'warning']
+                  return (
+                    <tr key={b.id}>
+                      <td>
+                        <div className="pap-bc-title"><b>{b.nama}</b>{b.jenis === 'sapa' && <span className="pap-bc-chip">Sapa prospek</span>}{!!b.personalisasi && <span className="pap-bc-chip ai"><Sparkles /> AI</span>}</div>
+                        <div className="pap-cell-sub pap-bc-preview">{b.lampiran_nama && <><Paperclip className="pap-inline-icon" /> {b.lampiran_nama} · </>}{b.pesan}</div>
+                        <div className="pap-cell-sub">{b.created_name} · {formatDate(b.created_at, true)}</div>
+                      </td>
+                      <td><b className="pap-bc-from">{b.number_nama}</b><div className="pap-cell-sub">{target(b)}</div></td>
+                      <td className="pap-bc-prog">
+                        <div><b>{b.terkirim}</b><small>/{b.total} terkirim</small>{b.gagal ? <small className="pap-bc-fail"> · {b.gagal} gagal</small> : null}</div>
+                        <i><em style={{ width: `${pct}%` }} /></i>
+                      </td>
+                      <td><span className={`pap-status ${tone}`}>{st}</span></td>
+                      <td>
+                        <div className="pap-inline-actions pap-bc-actions">
+                          <button type="button" className="pap-btn" onClick={() => setUji(b)} title="Kirim isi broadcast ini ke satu nomor untuk dicek dulu"><Send /> Uji</button>
+                          {b.status === 'draft' && <button type="button" className="pap-primary-button" onClick={() => act(b, 'mulai')}><Play /> Mulai</button>}
+                          {b.status === 'berjalan' && <button type="button" className="pap-btn" onClick={() => act(b, 'jeda')}><Pause /> Jeda</button>}
+                          {(b.status === 'draft' || b.status === 'berjalan') && <button type="button" className="pap-btn danger" onClick={() => act(b, 'batal')} title="Batalkan broadcast"><X /></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            {!items && <div className="pap-empty">Memuat...</div>}
+          </div>
+        )}
       </div>
       {uji && <BroadcastTest b={uji} onClose={() => setUji(null)} />}
       {creating && <BroadcastForm numbers={numbers} labels={labels} onClose={() => setCreating(false)} onDone={() => { setCreating(false); load() }} />}

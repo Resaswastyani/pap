@@ -4,7 +4,7 @@ import { logActivity } from '@/lib/activity'
 import { fail, handle, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
 import { gatewayConfigured, gatewaySessions, getSettings, listNumbers, readSalesId, requireWaAgent, syncGateway, type GwSession } from '@/lib/wa-agent'
-import { canBroadcastNow, jamKerjaText } from '@/lib/wa-quota'
+import { canBroadcastNow, jamKerjaText, officeStatus } from '@/lib/wa-quota'
 
 // Daftar nomor WhatsApp + status koneksi / QR dari gateway. Nomor HP yang tersambung disimpan untuk link UTM.
 export const GET = handle(async () => {
@@ -25,11 +25,14 @@ export const GET = handle(async () => {
   }
   // Status broadcast tiap nomor: boleh kirim sekarang? kuota terpakai (termasuk dari HP), dijeda sampai kapan
   const s = await getSettings()
+  // Jam kerja sekarang & kapan buka lagi (WIB) untuk tampilan tab Broadcast
+  const office = officeStatus(s.jam_kerja)
+  const kantor = { buka: office.buka, lanjut: new Date(Date.now() + 7 * 3600e3 + office.tungguMenit * 60000).toISOString().slice(0, 16).replace('T', ' ') }
   const blast = await Promise.all(numbers.map((n) => canBroadcastNow(n.id, s.jam_kerja)))
   const [cfg] = await db.query<RowDataPacket[]>('SELECT id, boleh_broadcast, kuota_jam, kuota_hari FROM wa_numbers')
   const cfgOf = new Map(cfg.map((r) => [Number(r.id), r]))
   return NextResponse.json({
-    configured: gatewayConfigured(), error, jam_kerja: jamKerjaText(s.jam_kerja),
+    configured: gatewayConfigured(), error, jam_kerja: jamKerjaText(s.jam_kerja), kantor,
     items: numbers.map((n, i) => {
       const c = cfgOf.get(n.id)
       const b = blast[i]

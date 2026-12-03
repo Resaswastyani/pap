@@ -8,7 +8,7 @@ import { ExampleDialog, TrainTab } from './wa-train'
 import { FollowupTab } from './wa-followup'
 import { Links } from './wa-links'
 import { ImageViewer, LampiranPicker, pastedFile, RekeningBox, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
-import { broadcastInfo, Broadcasts } from './wa-broadcast'
+import { broadcastInfo, Broadcasts, type Kantor } from './wa-broadcast'
 
 // Menu "AI Agent WhatsApp" (khusus divisi IT): inbox + label AI, tiket & janji temu, verifikasi pembayaran, broadcast, link UTM, koneksi.
 const LABELS: Record<string, string> = {
@@ -22,7 +22,7 @@ const rp = (n: number | null | undefined) => (n === null || n === undefined ? 'â
 
 type Tab = 'inbox' | 'tiket' | 'bayar' | 'followup' | 'broadcast' | 'link' | 'latih' | 'koneksi'
 export type WaNum = {
-  id: number; nama: string; sales_id: number | null; sales_name: string | null; phone: string | null; auto_reply: boolean; aktif: boolean
+  id: number; nama: string; sales_id: number | null; sales_name: string | null; phone: string | null; auto_reply: boolean; aktif: boolean; connection?: string
   broadcast?: { boleh: boolean; kuota_jam: number; kuota_hari: number; siap: boolean; alasan: string | null; sampai: string | null; usage: { jam: number; hari: number; hp: number } | null }
 }
 type Stat = { belum_dibaca: number; tiket_baru: number; bayar_menunggu: number; kontak: number }
@@ -32,7 +32,8 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
   const [stat, setStat] = useState<Stat | null>(null)
   const [numbers, setNumbers] = useState<WaNum[]>([])
   const [jamKerja, setJamKerja] = useState('')
-  const loadNumbers = useCallback(() => { api<{ items: WaNum[]; jam_kerja: string }>('/api/wa/numbers').then((r) => { setNumbers(r.items); setJamKerja(r.jam_kerja) }).catch(() => {}) }, [])
+  const [kantor, setKantor] = useState<Kantor | null>(null)
+  const loadNumbers = useCallback(() => { api<{ items: WaNum[]; jam_kerja: string; kantor: Kantor }>('/api/wa/numbers').then((r) => { setNumbers(r.items); setJamKerja(r.jam_kerja); setKantor(r.kantor) }).catch(() => {}) }, [])
   useEffect(() => { loadNumbers() }, [loadNumbers])
   const TABS: [Tab, string, typeof MessageCircle, number?][] = [
     ['inbox', 'Inbox', MessageCircle, stat?.belum_dibaca], ['tiket', 'Tiket & janji temu', Ticket, stat?.tiket_baru], ['bayar', 'Pembayaran', CreditCard, stat?.bayar_menunggu],
@@ -55,7 +56,7 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
       {tab === 'inbox' && <Inbox focusId={focusId} onStat={setStat} numbers={numbers} />}
       {tab === 'tiket' && <Tickets />}
       {tab === 'bayar' && <Payments />}
-      {tab === 'broadcast' && <Broadcasts numbers={numbers} labels={LABELS} jamKerja={jamKerja} />}
+      {tab === 'broadcast' && <Broadcasts numbers={numbers} labels={LABELS} jamKerja={jamKerja} kantor={kantor} />}
       {tab === 'link' && <Links numbers={numbers} />}
       {tab === 'latih' && <TrainTab />}
       {tab === 'followup' && <FollowupTab />}
