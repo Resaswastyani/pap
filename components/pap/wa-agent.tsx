@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Bot, CalendarClock, Copy, CreditCard, FileText, Link2, LogOut, Megaphone, MessageCircle, Paperclip, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, X } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
-import { LampiranPicker, pastedFile, RekeningBox, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
+import { ImageViewer, LampiranPicker, pastedFile, RekeningBox, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
 
 // Menu "AI Agent WhatsApp" (khusus divisi IT): inbox + label AI, tiket & janji temu, verifikasi pembayaran, broadcast, link UTM, koneksi.
 const LABELS: Record<string, string> = {
@@ -131,6 +131,7 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
   const [d, setD] = useState<Detail | null>(null)
   const [text, setText] = useState('')
   const [file, setFile] = useState<Lampiran | null>(null)
+  const [view, setView] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const end = useRef<HTMLDivElement | null>(null)
@@ -189,7 +190,7 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
           {m.created_at.slice(0, 10) !== d.messages[i - 1]?.created_at.slice(0, 10) && <div className="pap-wa-day"><span>{formatDate(m.created_at)}</span></div>}
           <div className={`pap-wa-msg ${m.arah} ${m.sumber}`}>
             {/* aislop-ignore-next-line next/no-img-element -- gambar chat privat lewat API (bukan aset statis) */}
-            {m.has_media && m.media_mime?.startsWith('image/') && <a href={`/api/wa/media/${m.id}`} target="_blank" rel="noreferrer"><img src={`/api/wa/media/${m.id}`} alt="Gambar dari chat" /></a>}
+            {m.has_media && m.media_mime?.startsWith('image/') && <button type="button" className="pap-wa-img" onClick={() => setView(`/api/wa/media/${m.id}`)} title="Lihat gambar"><img src={`/api/wa/media/${m.id}`} alt="Gambar dari chat" /></button>}
             {m.media_mime && !(m.has_media && m.media_mime.startsWith('image/')) && (
               m.has_media
                 ? <a className="pap-wa-file" href={`/api/wa/media/${m.id}`} target="_blank" rel="noreferrer"><FileText /> {m.media_nama ?? 'Lampiran'}</a>
@@ -207,6 +208,7 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
         ))}
         <div ref={end} />
       </div>
+      {view && <ImageViewer src={view} title={`Gambar dari ${c.display}`} onClose={() => setView(null)} />}
       <form className="pap-wa-composer" onSubmit={send}>
         <div className="pap-wa-toolbar">
           {!file && <LampiranPicker value={null} onChange={setFile} onError={setError} disabled={busy} />}
@@ -286,6 +288,7 @@ function Payments() {
   const [items, setItems] = useState<PayRow[] | null>(null)
   const [status, setStatus] = useState('menunggu')
   const [edit, setEdit] = useState<PayRow | null>(null)
+  const [view, setView] = useState<PayRow | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(async () => {
     try { setItems((await api<{ items: PayRow[] }>(`/api/wa/payments${status ? `?status=${status}` : ''}`)).items); setError('') } catch (e) { setError((e as Error).message) }
@@ -306,7 +309,7 @@ function Payments() {
             {(items ?? []).map((p) => (
               <tr key={p.id}>
                 {/* aislop-ignore-next-line next/no-img-element -- bukti bayar privat lewat API */}
-                <td>{p.message_id ? <a href={`/api/wa/media/${p.message_id}`} target="_blank" rel="noreferrer"><img className="pap-wa-proof" src={`/api/wa/media/${p.message_id}`} alt="Bukti bayar" /></a> : '—'}</td>
+                <td>{p.message_id ? <button type="button" className="pap-wa-img" onClick={() => setView(p)} title="Lihat bukti bayar"><img className="pap-wa-proof" src={`/api/wa/media/${p.message_id}`} alt="Bukti bayar" /></button> : '—'}</td>
                 <td><b>{p.kontak}</b><div className="pap-cell-sub">via {p.number_nama} · {p.customer_name ?? 'Belum terhubung ke customer'} · {formatDate(p.created_at, true)}</div></td>
                 <td><b>{rp(p.nominal)}</b><div className="pap-cell-sub">{[p.bank, p.tanggal && formatDate(p.tanggal), p.referensi && `ref ${p.referensi}`, p.pengirim].filter(Boolean).join(' · ') || 'Tidak terbaca'}</div></td>
                 <td>{p.faktur_number ? <><b>{p.faktur_number}</b><div className="pap-cell-sub">sisa {rp(p.faktur_owing)}</div></> : <span className="pap-muted">Belum cocok</span>}</td>
@@ -318,6 +321,7 @@ function Payments() {
         </table>
         {items && !items.length && <div className="pap-empty">Tidak ada data pembayaran.</div>}
       </div>
+      {view && <ImageViewer src={`/api/wa/media/${view.message_id}`} title={`Bukti bayar ${view.kontak}`} onClose={() => setView(null)} />}
       {edit && <VerifyDialog p={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); load() }} />}
     </div>
   )

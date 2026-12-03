@@ -1,9 +1,33 @@
 'use client'
 
 // Bagian AI Agent WhatsApp: lampiran pesan (file / screenshot ditempel) dan kotak rekening PPN / Non PPN + QRIS.
-import { useState } from 'react'
-import { FileText, Paperclip, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Download, ExternalLink, FileText, Paperclip, Trash2, Upload, X } from 'lucide-react'
 import { api, confirmDialog, Field, Notice } from './ui'
+
+// ---------- Penampil gambar (lightbox) di dalam halaman: tutup dengan tombol X, Esc, atau klik di luar gambar ----------
+export function ImageViewer({ src, title, onClose }: { src: string; title?: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = '' }
+  }, [onClose])
+  return (
+    <dialog open className="pap-lightbox" aria-modal="true" aria-label={title ?? 'Gambar'}>
+      {/* Area gelap di belakang gambar: klik untuk menutup */}
+      <button type="button" className="pap-lightbox-backdrop" onClick={onClose} aria-label="Tutup" tabIndex={-1} />
+      <div className="pap-lightbox-bar">
+        <span>{title ?? 'Gambar'}</span>
+        <a className="pap-lightbox-btn" href={`${src}${src.includes('?') ? '&' : '?'}download=1`} download title="Unduh"><Download /> Unduh</a>
+        <a className="pap-lightbox-btn" href={src} target="_blank" rel="noreferrer" title="Buka di tab baru" aria-label="Buka di tab baru"><ExternalLink /></a>
+        <button type="button" className="pap-lightbox-btn" onClick={onClose} aria-label="Tutup" title="Tutup (Esc)"><X /></button>
+      </div>
+      {/* aislop-ignore-next-line next/no-img-element -- gambar chat privat lewat API (bukan aset statis) */}
+      <img src={src} alt={title ?? 'Gambar'} />
+    </dialog>
+  )
+}
 
 // ---------- Lampiran (file semua format / screenshot yang ditempel Ctrl+V) ----------
 export type Lampiran = { name: string; mime: string; base64: string; size: number; preview: string | null }
