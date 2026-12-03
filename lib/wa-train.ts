@@ -118,7 +118,9 @@ export async function learnFromTeam(days = 3) {
       let j = i - 1
       while (j > 0 && blocks[j].kind === 'lain') j--
       const q = blocks[j]
-      if (q.kind !== 'customer' || a.start - q.end > 180) continue
+      // Bila AI sudah membalas di antaranya, balasan tim baru dianggap jawaban atas pesan itu bila <= 15 menit (selain itu topik lain)
+      const maxGap = j < i - 1 ? 15 : 180
+      if (q.kind !== 'customer' || a.start - q.end > maxGap) continue
       if (!q.text || !a.text || IS_SYSTEM_TEXT.test(a.text)) continue
       const [res] = await db.query<ResultSetHeader>(
         "INSERT IGNORE INTO wa_examples (pertanyaan, balasan, sumber, catatan, message_id) VALUES (?, ?, 'tim', 'Belajar otomatis dari inbox', ?)",
