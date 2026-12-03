@@ -181,8 +181,9 @@ async function sendOutboxItem(s, item) {
 // Satu putaran broadcast; mengembalikan lama jeda sebelum putaran berikutnya (ms)
 async function broadcastTick(s) {
   if (s.connection !== 'open') return 30_000
-  const { item, jeda } = await simpap(`/api/wa/outbox?n=${s.id}`)
-  if (!item) return 30_000
+  const { item, jeda, tunggu } = await simpap(`/api/wa/outbox?n=${s.id}`)
+  // Di luar jam kerja / kuota habis / dijeda: tunggu sesuai SIMPAP (dicek ulang paling lama tiap 15 menit)
+  if (!item) return tunggu ? Math.min(Number(tunggu) * 1000, 900_000) : 30_000
   await sendOutboxItem(s, item)
   return Math.round((Number(jeda) || 20) * 1000 * (0.8 + Math.random() * 0.6))
 }

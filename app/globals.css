@@ -3850,6 +3850,17 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-number > small { color:var(--pap-muted); }
 .pap-wa-number .pap-wa-qr { align-self:center; }
 .pap-wa-pad { padding:0 20px; }
+.pap-wa-number > small.pap-wa-warn { color:#b45309; }
+.pap-wa-quota { display:flex; flex-wrap:wrap; gap:10px; padding:0 20px 14px; }
+.pap-wa-quota-item { display:flex; flex-direction:column; gap:2px; padding:8px 12px; border:1px solid var(--pap-border); border-left-width:4px; border-radius:10px; font-size:12px; }
+.pap-wa-quota-item small { color:var(--pap-muted); }
+.pap-wa-quota-item.ok { border-left-color:#16a34a; }
+.pap-wa-quota-item.wait { border-left-color:#f59e0b; }
+.pap-wa-quota-item.off { border-left-color:var(--pap-border); opacity:.7; }
+.pap-wa-recip { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:6px 0; padding:10px 12px; border:1px dashed var(--pap-border); border-radius:10px; }
+.pap-wa-pick-filter { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px; margin-bottom:10px; }
+.pap-wa-pick { max-height:55vh; overflow:auto; }
+.pap-wa-pick tbody tr { cursor:pointer; }
 .pap-wa-qr { width:260px; height:260px; background:#fff; padding:8px; border-radius:12px; border:1px solid var(--pap-border); }
 .pap-wa-form { display:flex; flex-direction:column; gap:12px; padding:0 20px 20px; }
 .pap-wa-form > .pap-inline-actions { padding-right:64px; } /* tidak tertutup tombol AI melayang */

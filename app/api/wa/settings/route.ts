@@ -26,6 +26,7 @@ export const PUT = handle(async (request: Request) => {
   if ('bayar_ppn' in b) await saveSetting('bayar_ppn', str(b.bayar_ppn, 1000) || null)
   if ('bayar_nonppn' in b) await saveSetting('bayar_nonppn', str(b.bayar_nonppn, 1000) || null)
   if ('info_perusahaan' in b) await saveSetting('info_perusahaan', str(b.info_perusahaan, 2000) || null)
+  if ('jam_kerja' in b) await saveSetting('jam_kerja', str(b.jam_kerja, 300) || null) // kosong = jam kerja standar
   if ('produk_umum' in b) await saveSetting('produk_umum', str(b.produk_umum, 1000) ?? '')
   if ('batas_ukuran' in b) await saveSetting('batas_ukuran', str(b.batas_ukuran, 2000) || null) // kosong = kembali ke standar
   if ('broadcast_jeda_detik' in b) await saveSetting('broadcast_jeda_detik', String(Math.min(600, Math.max(8, int(b.broadcast_jeda_detik) ?? 20))))

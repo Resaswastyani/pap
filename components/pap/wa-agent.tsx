@@ -8,6 +8,7 @@ import { ExampleDialog, TrainTab } from './wa-train'
 import { FollowupTab } from './wa-followup'
 import { Links } from './wa-links'
 import { ImageViewer, LampiranPicker, pastedFile, RekeningBox, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
+import { broadcastInfo, Broadcasts } from './wa-broadcast'
 
 // Menu "AI Agent WhatsApp" (khusus divisi IT): inbox + label AI, tiket & janji temu, verifikasi pembayaran, broadcast, link UTM, koneksi.
 const LABELS: Record<string, string> = {
@@ -20,14 +21,18 @@ const TK_TONE: Record<string, string> = { baru: 'warning', diproses: 'info', sel
 const rp = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `Rp ${Number(n).toLocaleString('id-ID')}`)
 
 type Tab = 'inbox' | 'tiket' | 'bayar' | 'followup' | 'broadcast' | 'link' | 'latih' | 'koneksi'
-export type WaNum = { id: number; nama: string; sales_id: number | null; sales_name: string | null; phone: string | null; auto_reply: boolean; aktif: boolean }
+export type WaNum = {
+  id: number; nama: string; sales_id: number | null; sales_name: string | null; phone: string | null; auto_reply: boolean; aktif: boolean
+  broadcast?: { boleh: boolean; kuota_jam: number; kuota_hari: number; siap: boolean; alasan: string | null; sampai: string | null; usage: { jam: number; hari: number; hp: number } | null }
+}
 type Stat = { belum_dibaca: number; tiket_baru: number; bayar_menunggu: number; kontak: number }
 
 export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number | null }) {
   const [tab, setTab] = useState<Tab>('inbox')
   const [stat, setStat] = useState<Stat | null>(null)
   const [numbers, setNumbers] = useState<WaNum[]>([])
-  const loadNumbers = useCallback(() => { api<{ items: WaNum[] }>('/api/wa/numbers').then((r) => setNumbers(r.items)).catch(() => {}) }, [])
+  const [jamKerja, setJamKerja] = useState('')
+  const loadNumbers = useCallback(() => { api<{ items: WaNum[]; jam_kerja: string }>('/api/wa/numbers').then((r) => { setNumbers(r.items); setJamKerja(r.jam_kerja) }).catch(() => {}) }, [])
   useEffect(() => { loadNumbers() }, [loadNumbers])
   const TABS: [Tab, string, typeof MessageCircle, number?][] = [
     ['inbox', 'Inbox', MessageCircle, stat?.belum_dibaca], ['tiket', 'Tiket & janji temu', Ticket, stat?.tiket_baru], ['bayar', 'Pembayaran', CreditCard, stat?.bayar_menunggu],
@@ -50,7 +55,7 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
       {tab === 'inbox' && <Inbox focusId={focusId} onStat={setStat} numbers={numbers} />}
       {tab === 'tiket' && <Tickets />}
       {tab === 'bayar' && <Payments />}
-      {tab === 'broadcast' && <Broadcasts numbers={numbers} />}
+      {tab === 'broadcast' && <Broadcasts numbers={numbers} labels={LABELS} jamKerja={jamKerja} />}
       {tab === 'link' && <Links numbers={numbers} />}
       {tab === 'latih' && <TrainTab />}
       {tab === 'followup' && <FollowupTab />}
@@ -372,129 +377,10 @@ function VerifyDialog({ p, onClose, onDone }: { p: PayRow; onClose: () => void; 
   )
 }
 
-// ---------- Broadcast ----------
-type BcRow = { id: number; number_nama: string; nama: string; pesan: string; lampiran_nama: string | null; target: { label?: string | null; utm_source?: string | null; hanya_customer?: boolean }; status: string; total: number; terkirim: number; gagal: number; created_at: string; created_name: string | null; finished_at: string | null }
-// aislop-ignore-next-line complexity/function-too-long -- tabel broadcast + aksi mulai / jeda / batal / kirim uji dalam satu komponen
-function Broadcasts({ numbers }: { numbers: WaNum[] }) {
-  const [items, setItems] = useState<BcRow[] | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState('')
-  const load = useCallback(async () => {
-    try { setItems((await api<{ items: BcRow[] }>('/api/wa/broadcasts')).items); setError('') } catch (e) { setError((e as Error).message) }
-  }, [])
-  // aislop-ignore-next-line react/set-state-in-effect -- memuat broadcast & progres pengiriman
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
-  const [uji, setUji] = useState<BcRow | null>(null)
-  async function act(b: BcRow, action: 'mulai' | 'jeda' | 'batal') {
-    if (action === 'mulai' && !(await confirmDialog({ title: `Kirim broadcast "${b.nama}"?`, message: `${b.total} penerima, dikirim bertahap dengan jeda agar nomor WhatsApp tidak diblokir.`, confirmLabel: 'Mulai kirim' }))) return
-    if (action === 'batal' && !(await confirmDialog({ title: `Batalkan broadcast "${b.nama}"?`, message: 'Pesan yang belum terkirim tidak akan dikirim.', confirmLabel: 'Batalkan', tone: 'danger' }))) return
-    try { await api(`/api/wa/broadcasts/${b.id}`, { method: 'PATCH', json: { action } }); load() } catch (e) { setError((e as Error).message) }
-  }
-  return (
-    <div className="pap-table-card">
-      <div className="pap-card-head">
-        <div><h2>Broadcast WhatsApp</h2><p>Dikirim dari satu nomor, hanya ke kontak yang pernah chat ke nomor itu dan tidak membalas STOP. Dikirim satu per satu dengan jeda (atur di Koneksi & pengaturan). Pakai {'{nama}'} untuk nama kontak.</p></div>
-        <button className="pap-primary-button" onClick={() => setCreating(true)}><Plus /> Broadcast baru</button>
-      </div>
-      {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-      <div className="pap-table-wrap">
-        <table>
-          <thead><tr><th>Broadcast</th><th>Target</th><th>Progres</th><th>Status</th><th aria-label="Aksi" /></tr></thead>
-          <tbody>
-            {(items ?? []).map((b) => (
-              <tr key={b.id}>
-                <td><b>{b.nama}</b><div className="pap-cell-sub">{b.lampiran_nama && <><Paperclip className="pap-inline-icon" /> {b.lampiran_nama} · </>}{b.pesan.slice(0, 120)}</div><div className="pap-cell-sub">{b.created_name} · {formatDate(b.created_at, true)}</div></td>
-                <td className="pap-cell-sub">{[`dari ${b.number_nama}`, b.target.label ? LABELS[b.target.label] : 'Semua label', b.target.utm_source && `UTM ${b.target.utm_source}`, b.target.hanya_customer && 'hanya customer'].filter(Boolean).join(' · ')}</td>
-                <td>{b.terkirim}/{b.total} terkirim{b.gagal ? <div className="pap-cell-sub">{b.gagal} gagal</div> : null}</td>
-                <td><span className={`pap-status ${b.status === 'selesai' ? 'success' : b.status === 'berjalan' ? 'info' : b.status === 'dibatalkan' ? 'neutral' : 'warning'}`}>{b.status}</span></td>
-                <td>
-                  <div className="pap-inline-actions">
-                    <button type="button" className="pap-btn" onClick={() => setUji(b)} title="Kirim isi broadcast ini ke satu nomor untuk dicek dulu"><Send /> Kirim uji</button>
-                    {b.status === 'draft' && <button type="button" className="pap-btn" onClick={() => act(b, 'mulai')}><Play /> Mulai</button>}
-                    {b.status === 'berjalan' && <button type="button" className="pap-btn" onClick={() => act(b, 'jeda')}><Pause /> Jeda</button>}
-                    {(b.status === 'draft' || b.status === 'berjalan') && <button type="button" className="pap-btn danger" onClick={() => act(b, 'batal')}>Batal</button>}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {items && !items.length && <div className="pap-empty">Belum ada broadcast.</div>}
-      </div>
-      {uji && <BroadcastTest b={uji} onClose={() => setUji(null)} />}
-      {creating && <BroadcastForm numbers={numbers} onClose={() => setCreating(false)} onDone={() => { setCreating(false); load() }} />}
-    </div>
-  )
-}
-
-// Kirim uji: isi broadcast (pesan + lampiran) ke satu nomor lewat nomor pengirimnya
-function BroadcastTest({ b, onClose }: { b: BcRow; onClose: () => void }) {
-  const [phone, setPhone] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => { api<{ settings: { nomor_uji: string } }>('/api/wa/settings').then((r) => setPhone((p) => p || (r.settings.nomor_uji ? `0${r.settings.nomor_uji.replace(/^62/, '')}` : ''))).catch(() => {}) }, [])
-  async function send(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    try { await api(`/api/wa/broadcasts/${b.id}`, { method: 'PATCH', json: { action: 'uji', phone } }); onClose() } catch (err) { setError((err as Error).message); setBusy(false) }
-  }
-  return (
-    <Modal title="Kirim uji broadcast" subtitle={`${b.nama} · dari ${b.number_nama}`} onClose={onClose}
-      footer={<><span className="pap-spacer" /><button type="button" className="pap-btn" onClick={onClose}>Batal</button><button className="pap-primary-button" form="pap-wa-uji" disabled={busy || !phone.trim()}><Send /> {busy ? 'Mengirim...' : 'Kirim uji'}</button></>}>
-      <form id="pap-wa-uji" onSubmit={send}>
-        {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-        <Field label="Nomor WhatsApp tujuan"><input className="pap-input" inputMode="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="mis. 0857xxxxxxxx" /></Field>
-        <p className="pap-muted">Pesan & lampiran dikirim persis seperti ke penerima, hanya ke nomor ini. Tidak memengaruhi status broadcast.</p>
-      </form>
-    </Modal>
-  )
-}
-
-function BroadcastForm({ numbers, onClose, onDone }: { numbers: WaNum[]; onClose: () => void; onDone: () => void }) {
-  const [v, setV] = useState({ number_id: numbers.find((n) => n.aktif)?.id ?? 0, nama: '', pesan: '', label: '', utm_source: '', hanya_customer: false })
-  const [total, setTotal] = useState<number | null>(null)
-  const [file, setFile] = useState<Lampiran | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const t = setTimeout(() => {
-      // Hanya menghitung penerima (tidak menyimpan): tanpa toast
-      api<{ total: number }>('/api/wa/broadcasts', { method: 'POST', json: { ...v, preview: true }, toast: false }).then((r) => setTotal(r.total)).catch(() => setTotal(null))
-    }, 300)
-    return () => clearTimeout(t)
-  }, [v.number_id, v.label, v.utm_source, v.hanya_customer]) // eslint-disable-line react-hooks/exhaustive-deps
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    try { await api('/api/wa/broadcasts', { method: 'POST', json: { ...v, lampiran: sendable(file) } }); onDone() } catch (err) { setError((err as Error).message); setBusy(false) }
-  }
-  return (
-    <Modal title="Broadcast baru" subtitle="Disimpan sebagai draft; kirim dengan tombol Mulai" wide onClose={onClose}
-      footer={<><span className="pap-muted">{total === null ? '' : `${total} penerima`}</span><span className="pap-spacer" /><button type="button" className="pap-btn" onClick={onClose}>Batal</button><button className="pap-primary-button" form="pap-wa-bc" disabled={busy || !total}>{busy ? 'Menyimpan...' : 'Simpan draft'}</button></>}>
-      <form id="pap-wa-bc" onSubmit={save} onPaste={(e) => { const f = pastedFile(e); if (f) { e.preventDefault(); toLampiran(f).then(setFile).catch((err) => setError((err as Error).message)) } }}>
-        {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-        <Field label="Kirim dari nomor *"><select className="pap-select" required value={v.number_id || ''} onChange={(e) => setV({ ...v, number_id: Number(e.target.value) })}>{numbers.filter((n) => n.aktif).map((n) => <option key={n.id} value={n.id}>{n.nama}{n.phone ? ` (+${n.phone})` : ''}</option>)}</select></Field>
-        <Field label="Nama broadcast *"><input className="pap-input" required maxLength={150} value={v.nama} onChange={(e) => setV({ ...v, nama: e.target.value })} placeholder="mis. Promo kantong HD Desember" /></Field>
-        <Field label={file ? 'Pesan / keterangan lampiran' : 'Pesan *'} full><textarea className="pap-input" required={!file} rows={5} maxLength={3000} value={v.pesan} onChange={(e) => setV({ ...v, pesan: e.target.value })} placeholder="Halo {nama}, ... (link boleh ditulis langsung, mis. https://...)" /></Field>
-        <Field label="Lampiran (opsional)" full>
-          <LampiranPicker value={file} onChange={setFile} onError={setError} disabled={busy} />
-          <small className="pap-hint">Semua format (gambar, PDF, Word, Excel, video, ...) maks 15 MB. Screenshot: salin lalu tekan Ctrl+V di form ini.</small>
-        </Field>
-        <div className="pap-form-grid">
-          <Field label="Label chat"><select className="pap-select" value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })}><option value="">Semua</option>{Object.entries(LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-          <Field label="Sumber UTM"><input className="pap-input" value={v.utm_source} onChange={(e) => setV({ ...v, utm_source: e.target.value })} placeholder="mis. instagram (kosong = semua)" /></Field>
-        </div>
-        <label className="pap-ma-check"><input type="checkbox" checked={v.hanya_customer} onChange={(e) => setV({ ...v, hanya_customer: e.target.checked })} /> Hanya kontak yang sudah jadi customer (Accurate)</label>
-        <p className="pap-muted pap-ta-hint">Setiap pesan otomatis diberi baris &quot;Balas STOP bila tidak ingin menerima info ini&quot;.</p>
-      </form>
-    </Modal>
-  )
-}
-
 // ---------- Koneksi & pengaturan ----------
 type NumberRow = WaNum & { connection: string; qr: string | null; me: { phone: string | null; name: string | null } | null }
 type NumbersRes = { configured: boolean; error: string | null; items: NumberRow[] }
-type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; batas_ukuran: string; produk_umum: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
+type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; batas_ukuran: string; produk_umum: string; jam_kerja: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
 const CONN: Record<string, string> = { open: 'Tersambung', qr: 'Menunggu scan QR', connecting: 'Menyambungkan...', logged_out: 'Perangkat dilepas, scan QR baru', unreachable: 'Gateway tidak bisa dihubungi', off: 'Gateway belum dikonfigurasi', nonaktif: 'Nonaktif' }
 function Koneksi({ onNumbers }: { onNumbers: () => void }) {
   const [nums, setNums] = useState<NumbersRes | null>(null)
@@ -556,6 +442,10 @@ function Koneksi({ onNumbers }: { onNumbers: () => void }) {
               <textarea className="pap-input" rows={5} maxLength={1000} value={form.produk_umum} onChange={(e) => setForm({ ...form, produk_umum: e.target.value })} placeholder={'PRINT BIRU\nPRINT ORANGE'} />
               <small className="pap-hint">Barang jadi di Accurate yang namanya mengandung kata kunci ini dianggap print umum (motif standar, bukan custom). AI menyebut motif & ukuran yang tersedia dan status ready / kosong, tanpa jumlah stok & harga.</small>
             </Field>
+            <Field label="Jam kerja kantor (WIB) — broadcast & sapa prospek hanya dikirim di jam ini; AI tetap membalas 24 jam" full>
+              <textarea className="pap-input" rows={3} maxLength={300} value={form.jam_kerja} onChange={(e) => setForm({ ...form, jam_kerja: e.target.value })} placeholder={'1-5 09:00-17:00\n6 09:00-14:00'} />
+              <small className="pap-hint">Satu baris per jadwal: hari (1 = Senin … 7 = Minggu) lalu jam. Contoh &quot;1-5 09:00-17:00&quot; = Senin–Jumat 09.00–17.00. Kosongkan lalu simpan untuk kembali ke standar.</small>
+            </Field>
             <Field label="Info perusahaan untuk jawaban AI (jam kerja, alamat, produk)" full><textarea className="pap-input" rows={3} maxLength={2000} value={form.info_perusahaan} onChange={(e) => setForm({ ...form, info_perusahaan: e.target.value })} /></Field>
             <div className="pap-inline-actions"><span className="pap-spacer" /><button type="button" className="pap-primary-button" disabled={busy} onClick={save}>{busy ? 'Menyimpan...' : 'Simpan pengaturan'}</button></div>
           </div>
@@ -566,9 +456,11 @@ function Koneksi({ onNumbers }: { onNumbers: () => void }) {
 }
 
 function NumberCard({ n, sales, onChanged, onError }: { n: NumberRow; sales: { id: number; name: string }[]; onChanged: () => void; onError: (m: string) => void }) {
-  const [v, setV] = useState({ nama: n.nama, sales_id: n.sales_id, auto_reply: n.auto_reply })
+  const bc = n.broadcast
+  const [v, setV] = useState({ nama: n.nama, sales_id: n.sales_id, auto_reply: n.auto_reply, boleh_broadcast: bc?.boleh ?? true, kuota_jam: bc?.kuota_jam ?? 25, kuota_hari: bc?.kuota_hari ?? 150 })
   const [busy, setBusy] = useState(false)
-  const dirty = v.nama !== n.nama || v.sales_id !== n.sales_id || v.auto_reply !== n.auto_reply
+  const dirty = v.nama !== n.nama || v.sales_id !== n.sales_id || v.auto_reply !== n.auto_reply || v.boleh_broadcast !== (bc?.boleh ?? true) || v.kuota_jam !== (bc?.kuota_jam ?? 25) || v.kuota_hari !== (bc?.kuota_hari ?? 150)
+  const num = (x: string) => Number(x.replace(/D/g, '')) || 0
   async function patch(body: Record<string, unknown>) {
     setBusy(true)
     try { await api(`/api/wa/numbers/${n.id}`, { method: 'PATCH', json: body }); onChanged() } catch (e) { onError((e as Error).message) } finally { setBusy(false) }
@@ -591,7 +483,16 @@ function NumberCard({ n, sales, onChanged, onError }: { n: NumberRow; sales: { i
       <Field label="Sales pemilik (janji temu)">
         <select className="pap-select" value={v.sales_id ?? ''} onChange={(e) => setV({ ...v, sales_id: Number(e.target.value) || null })}><option value="">— belum —</option>{sales.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
       </Field>
-      <label className="pap-ma-check"><input type="checkbox" checked={v.auto_reply} onChange={(e) => setV({ ...v, auto_reply: e.target.checked })} /> AI membalas otomatis dari nomor ini</label>
+      <label className="pap-ma-check"><input type="checkbox" checked={v.auto_reply} onChange={(e) => setV({ ...v, auto_reply: e.target.checked })} /> AI membalas otomatis dari nomor ini (24 jam)</label>
+      <label className="pap-ma-check"><input type="checkbox" checked={v.boleh_broadcast} onChange={(e) => setV({ ...v, boleh_broadcast: e.target.checked })} /> Boleh dipakai broadcast / sapa prospek</label>
+      {v.boleh_broadcast && (
+        <div className="pap-form-grid">
+          <Field label="Kuota pesan per jam"><input className="pap-input" inputMode="numeric" value={v.kuota_jam} onChange={(e) => setV({ ...v, kuota_jam: num(e.target.value) })} /></Field>
+          <Field label="Kuota pesan per 24 jam"><input className="pap-input" inputMode="numeric" value={v.kuota_hari} onChange={(e) => setV({ ...v, kuota_hari: num(e.target.value) })} /></Field>
+        </div>
+      )}
+      {bc?.boleh && <small className={bc.siap ? '' : 'pap-wa-warn'}>{broadcastInfo(n)}</small>}
+      {bc?.alasan && bc.alasan.includes('beruntun') && <button type="button" className="pap-btn" disabled={busy} onClick={() => patch({ lepas_jeda: true })}>Lepas jeda darurat (nomor sudah dicek aman)</button>}
       <div className="pap-inline-actions">
         {n.connection === 'open' && <button type="button" className="pap-btn danger" onClick={logout}><LogOut /> Putus</button>}
         <button type="button" className="pap-btn" disabled={busy} onClick={() => patch({ aktif: !n.aktif })}>{n.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>

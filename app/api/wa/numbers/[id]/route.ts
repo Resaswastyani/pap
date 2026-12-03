@@ -7,7 +7,7 @@ import { gateway, loadNumber, readSalesId, requireWaAgent, syncGateway } from '@
 type Ctx = { params: Promise<{ id: string }> }
 const numberId = async (ctx: Ctx) => int((await ctx.params).id) ?? fail(404, 'Nomor WhatsApp tidak ditemukan.')
 
-// Ubah nomor: { nama, sales_id, auto_reply, aktif }
+// Ubah nomor: { nama, sales_id, auto_reply, aktif, boleh_broadcast, kuota_jam, kuota_hari, lepas_jeda }
 export const PATCH = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireWaAgent(user)
@@ -18,6 +18,10 @@ export const PATCH = handle(async (request: Request, ctx: Ctx) => {
   if ('sales_id' in b) patch.sales_id = await readSalesId(b.sales_id)
   if ('auto_reply' in b) patch.auto_reply = b.auto_reply === true ? 1 : 0
   if ('aktif' in b) patch.aktif = b.aktif === true ? 1 : 0
+  if ('boleh_broadcast' in b) patch.boleh_broadcast = b.boleh_broadcast === true ? 1 : 0
+  if ('kuota_jam' in b) patch.kuota_jam = Math.min(200, Math.max(1, int(b.kuota_jam) ?? 25))
+  if ('kuota_hari' in b) patch.kuota_hari = Math.min(1000, Math.max(1, int(b.kuota_hari) ?? 150))
+  if (b.lepas_jeda === true) { patch.jeda_sampai = null; patch.jeda_alasan = null }
   if (!Object.keys(patch).length) fail(400, 'Tidak ada perubahan.')
   await db.query('UPDATE wa_numbers SET ? WHERE id = ?', [patch, n.id])
   if ('aktif' in patch) await syncGateway()

@@ -19,7 +19,7 @@ async function settings() {
 }
 
 // ---------- Teks follow-up (AI, cadangan template) ----------
-async function aiText(prompt: string) {
+export async function aiText(prompt: string) {
   const key = process.env.GEMINI_API_KEY
   if (!key) return null
   for (const model of new Set([process.env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])) {

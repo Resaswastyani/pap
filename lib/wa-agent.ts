@@ -14,6 +14,7 @@ import { notify } from '@/lib/notifications'
 import { PRODUCT_OF_CUSTOMER } from '@/lib/products'
 import { relevantExamples } from '@/lib/wa-train'
 import { generalProducts, PRODUK_UMUM_DEFAULT } from '@/lib/wa-catalog'
+import { JAM_KERJA_DEFAULT, jamKerjaText, officeStatus } from '@/lib/wa-quota'
 import { pushToUsers } from '@/lib/push'
 import type { UserProfile } from '@/lib/users'
 
@@ -57,6 +58,7 @@ export async function getSettings() {
     info_perusahaan: m.get('info_perusahaan') ?? '',
     batas_ukuran: m.get('batas_ukuran') || BATAS_UKURAN_DEFAULT,
     produk_umum: m.get('produk_umum') ?? PRODUK_UMUM_DEFAULT, // kata kunci nama barang print umum (satu per baris)
+    jam_kerja: m.get('jam_kerja') || JAM_KERJA_DEFAULT, // jam kerja kantor (WIB) untuk broadcast & jawaban di luar jam kerja
     // Ada info rekening / QRIS yang bisa dikirim otomatis?
     rekening_ada: ['bayar_ppn', 'bayar_nonppn', 'bayar_ppn_qris', 'bayar_nonppn_qris', 'info_pembayaran'].some((k) => !!m.get(k)?.trim()),
     broadcast_jeda_detik: Math.max(8, Number(m.get('broadcast_jeda_detik')) || 20),
@@ -418,7 +420,8 @@ Label: tanya_produk, minta_penawaran, order_baru, status_order (tanya status SO 
 - perlu_manusia: true HANYA bila customer minta harga yang tidak ada di penawaran_harga, minta penawaran baru, nego / diskon, kepastian stok / jumlah / tanggal kirim tertentu, hal sensitif, atau customer marah. Tetap isi balasan: ucapan terima kasih singkat + ulangi kebutuhan customer + pesan akan segera dibantu tim Marketing (tanpa janji harga / stok / waktu).
 - penutup: true bila pesan customer hanya ucapan penutup / tanda terima (terima kasih, oke, siap, baik, noted, ditunggu) TANPA pertanyaan atau permintaan baru.
 - Pesan lanjutan seperti "oke", "kabari ya", "ditunggu", "terima kasih": balas singkat & ramah sesuai riwayat (mis. "Siap Kak, tim Marketing akan segera mengabari."). Jangan mengulang kalimat balasan sebelumnya.
-${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.${s.rekening_ada ? '' : ' Info rekening & QRIS BELUM diisi di sistem. HANYA untuk pesan yang menanyakan rekening / cara bayar / QRIS: kirim_rekening false, perlu_manusia true, balas bahwa tim akan segera mengirimkan info pembayarannya (jangan bilang "dikirim di pesan berikutnya"). Pesan lain tidak terpengaruh aturan ini.'}
+${s.info_perusahaan ? `Info perusahaan: ${s.info_perusahaan}\n` : ''}Jam kerja kantor PAP: ${jamKerjaText(s.jam_kerja)} WIB. Saat ini ${officeStatus(s.jam_kerja).buka ? 'DALAM jam kerja' : 'DI LUAR jam kerja'}. Kamu tetap membalas 24 jam; di luar jam kerja, bila perlu_manusia true, bilang tim akan menindaklanjuti di jam kerja berikutnya (jangan janji "segera").
+PAP punya dua rekening: PPN (untuk faktur dengan PPN) dan Non PPN.${s.rekening_ada ? '' : ' Info rekening & QRIS BELUM diisi di sistem. HANYA untuk pesan yang menanyakan rekening / cara bayar / QRIS: kirim_rekening false, perlu_manusia true, balas bahwa tim akan segera mengirimkan info pembayarannya (jangan bilang "dikirim di pesan berikutnya"). Pesan lain tidak terpengaruh aturan ini.'}
 
 PRODUK PRINT UMUM (produk_print_umum di konteks): motif print standar siap jual (mis. HD Jinjing Gusset Print Biru / Orange / Ungu / Pink / Green Yellow), BUKAN custom. Print custom = print logo / nama usaha customer sendiri.
 - Bila customer menanyakan print umum / motif yang sudah ada / plastik print tanpa logo sendiri / "yang ready": sebutkan pilihan motif & ukuran dari produk_print_umum dan statusnya (ready / sedang kosong). JANGAN sebut jumlah stok (kg), JANGAN sebut harga (bila ditanya harga -> perlu_manusia true, tim yang menginfokan). Motif / ukuran yang kosong: bilang sedang kosong dan akan dicek tim kapan tersedia.

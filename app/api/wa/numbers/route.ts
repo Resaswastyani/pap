@@ -1,9 +1,10 @@
-import type { ResultSetHeader } from 'mysql2'
+import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { gatewayConfigured, gatewaySessions, listNumbers, readSalesId, requireWaAgent, syncGateway, type GwSession } from '@/lib/wa-agent'
+import { gatewayConfigured, gatewaySessions, getSettings, listNumbers, readSalesId, requireWaAgent, syncGateway, type GwSession } from '@/lib/wa-agent'
+import { canBroadcastNow, jamKerjaText } from '@/lib/wa-quota'
 
 // Daftar nomor WhatsApp + status koneksi / QR dari gateway. Nomor HP yang tersambung disimpan untuk link UTM.
 export const GET = handle(async () => {
@@ -22,12 +23,20 @@ export const GET = handle(async () => {
       n.phone = phone
     }
   }
+  // Status broadcast tiap nomor: boleh kirim sekarang? kuota terpakai (termasuk dari HP), dijeda sampai kapan
+  const s = await getSettings()
+  const blast = await Promise.all(numbers.map((n) => canBroadcastNow(n.id, s.jam_kerja)))
+  const [cfg] = await db.query<RowDataPacket[]>('SELECT id, boleh_broadcast, kuota_jam, kuota_hari FROM wa_numbers')
+  const cfgOf = new Map(cfg.map((r) => [Number(r.id), r]))
   return NextResponse.json({
-    configured: gatewayConfigured(), error,
-    items: numbers.map((n) => {
-      const s = sessions[n.id]
-      const connection = !gatewayConfigured() ? 'off' : error ? 'unreachable' : !n.aktif ? 'nonaktif' : s?.connection ?? 'connecting'
-      return { ...n, connection, qr: s?.qr ?? null, me: s?.me ?? null }
+    configured: gatewayConfigured(), error, jam_kerja: jamKerjaText(s.jam_kerja),
+    items: numbers.map((n, i) => {
+      const c = cfgOf.get(n.id)
+      const b = blast[i]
+      const broadcast = { boleh: !!c?.boleh_broadcast, kuota_jam: Number(c?.kuota_jam ?? 25), kuota_hari: Number(c?.kuota_hari ?? 150), siap: b.boleh, alasan: b.alasan, sampai: b.sampai, usage: b.usage }
+      const sess = sessions[n.id]
+      const connection = !gatewayConfigured() ? 'off' : error ? 'unreachable' : !n.aktif ? 'nonaktif' : sess?.connection ?? 'connecting'
+      return { ...n, connection, qr: sess?.qr ?? null, me: sess?.me ?? null, broadcast }
     }),
   })
 })
