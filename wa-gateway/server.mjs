@@ -218,11 +218,15 @@ async function sync() {
 }
 // Minta SIMPAP memproses ulang pesan yang gagal diproses AI (kuota / server AI sibuk) tiap 2 menit,
 // dan tiap 30 menit memicu Latih AI otomatis (SIMPAP sendiri yang membatasi sekali sehari mulai 01.00 WIB)
+// serta pembuatan draft follow-up quotation yang jatuh tempo
 async function retryLoop() {
   for (let n = 1; ; n++) {
     await sleep(120_000)
     await simpap('/api/wa/retry', {}).catch((e) => logger.warn({ e: e.message }, 'retry AI'))
-    if (n % 15 === 0) await simpap('/api/wa/learn', {}).catch((e) => logger.warn({ e: e.message }, 'latih AI'))
+    if (n % 15 === 0) {
+      await simpap('/api/wa/learn', {}).catch((e) => logger.warn({ e: e.message }, 'latih AI'))
+      await simpap('/api/wa/followups', {}).catch((e) => logger.warn({ e: e.message }, 'follow-up quotation'))
+    }
   }
 }
 async function syncLoop() {

@@ -5,6 +5,7 @@ import { Bot, CalendarClock, GraduationCap, Pencil, Star, CreditCard, FileText, 
 import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
 import { ExampleDialog, TrainTab } from './wa-train'
+import { FollowupTab } from './wa-followup'
 import { Links } from './wa-links'
 import { ImageViewer, LampiranPicker, pastedFile, RekeningBox, sendable, toLampiran, type Lampiran } from './wa-agent-parts'
 
@@ -18,7 +19,7 @@ const JENIS: Record<string, string> = { janji_temu: 'Janji temu', komplain: 'Kom
 const TK_TONE: Record<string, string> = { baru: 'warning', diproses: 'info', selesai: 'success', batal: 'neutral' }
 const rp = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `Rp ${Number(n).toLocaleString('id-ID')}`)
 
-type Tab = 'inbox' | 'tiket' | 'bayar' | 'broadcast' | 'link' | 'latih' | 'koneksi'
+type Tab = 'inbox' | 'tiket' | 'bayar' | 'followup' | 'broadcast' | 'link' | 'latih' | 'koneksi'
 export type WaNum = { id: number; nama: string; sales_id: number | null; sales_name: string | null; phone: string | null; auto_reply: boolean; aktif: boolean }
 type Stat = { belum_dibaca: number; tiket_baru: number; bayar_menunggu: number; kontak: number }
 
@@ -30,7 +31,7 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
   useEffect(() => { loadNumbers() }, [loadNumbers])
   const TABS: [Tab, string, typeof MessageCircle, number?][] = [
     ['inbox', 'Inbox', MessageCircle, stat?.belum_dibaca], ['tiket', 'Tiket & janji temu', Ticket, stat?.tiket_baru], ['bayar', 'Pembayaran', CreditCard, stat?.bayar_menunggu],
-    ['broadcast', 'Broadcast', Megaphone], ['link', 'Link UTM', Link2], ['latih', 'Latih AI', GraduationCap], ['koneksi', 'Koneksi & pengaturan', Settings],
+    ['followup', 'Follow-up quotation', Send], ['broadcast', 'Broadcast', Megaphone], ['link', 'Link UTM', Link2], ['latih', 'Latih AI', GraduationCap], ['koneksi', 'Koneksi & pengaturan', Settings],
   ]
   return (
     <>
@@ -52,6 +53,7 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
       {tab === 'broadcast' && <Broadcasts numbers={numbers} />}
       {tab === 'link' && <Links numbers={numbers} />}
       {tab === 'latih' && <TrainTab />}
+      {tab === 'followup' && <FollowupTab />}
       {tab === 'koneksi' && <Koneksi onNumbers={loadNumbers} />}
     </>
   )

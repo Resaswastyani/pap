@@ -3831,6 +3831,15 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-example-foot small { color:var(--pap-muted); }
 .pap-wa-train-auto { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 20px 12px; padding:10px 14px; border:1px dashed rgb(124 92 252 / .4); border-radius:12px; background:rgb(124 92 252 / .05); }
 .pap-wa-train-auto small { color:var(--pap-muted); }
+.pap-wa-train-auto > span { font-size:13px; }
+.pap-wa-train-auto .pap-select { width:auto; }
+.pap-wa-fu { display:flex; flex-direction:column; gap:6px; padding:12px 14px; border:1px solid var(--pap-border); border-left:4px solid #f59e0b; border-radius:12px; background:var(--pap-surface); }
+.pap-wa-fu.terkirim { border-left-color:#1db98a; }
+.pap-wa-fu.dilewati, .pap-wa-fu.batal { border-left-color:var(--pap-border); opacity:.75; }
+.pap-wa-fu-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.pap-wa-fu small { color:var(--pap-muted); }
+.pap-wa-fu-text { margin:0; white-space:pre-wrap; }
+.pap-wa-fu-day { width:56px; text-align:center; height:32px; padding:0 6px; }
 .pap-wa-train-preview { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
 .pap-wa-file { display:inline-flex; align-items:center; gap:6px; font-weight:600; word-break:break-all; }
 .pap-wa-file svg { width:16px; height:16px; flex:none; }

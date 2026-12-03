@@ -508,11 +508,11 @@ async function nextTicketNumber() {
   return `${prefix}${String((Number(r?.n) || 0) + 1).padStart(4, '0')}`
 }
 
-async function itUsers() {
+export async function itUsers() {
   const [rows] = await db.query<Row[]>("SELECT u.id FROM users u JOIN divisions d ON d.id = u.division_id WHERE u.is_active = 1 AND d.code = ?", [IT_DIVISION])
   return rows.map((r) => Number(r.id))
 }
-async function notifyUsers(users: (number | null)[], title: string, body: string, refKey: string, target?: { page: string; pageId?: number }) {
+export async function notifyUsers(users: (number | null)[], title: string, body: string, refKey: string, target?: { page: string; pageId?: number }) {
   const ids = [...new Set(users.filter((x): x is number => !!x))]
   if (!ids.length) return
   await pushToUsers(await notify(ids, { type: 'wa_agent', title, body, page: target?.page ?? WA_PAGE, pageId: target?.pageId, refKey }))
