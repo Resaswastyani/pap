@@ -54,7 +54,12 @@ export function parseChatExport(raw: string) {
   return { msgs, senders }
 }
 
-const clean = (t: string) => t.split('\n').map((l) => l.trim()).filter((l) => l && !SKIP.test(l) && !/\.(pdf|jpe?g|png|mp4|opus|docx?|xlsx?|vcf)$/i.test(l)).join('\n').trim()
+// Pesan otomatis WhatsApp Business (salam / di luar jam kantor) & info rekening bukan gaya tim: tidak dipelajari
+const AUTO_TEXT = /- pesan otomatis -|kantor kami sudah tutup|No\.? ?Rek(ening)?\b|^\*Rekening /i
+// Nomor HP di chat (milik customer / pihak lain) disamarkan agar tidak tersimpan di contoh;
+// nominal rupiah juga disamarkan agar AI meniru cara menawar / menjelaskan, bukan menyebut harga lama
+const maskPhone = (t: string) => t.replace(/(\+?62|\b0)8\d{7,12}\b/g, '08xx').replace(/Rp\.?\s?\d[\d.,]*/gi, 'Rp [nominal]')
+const clean = (t: string) => (AUTO_TEXT.test(t) ? '' : maskPhone(t.split('\n').map((l) => l.trim()).filter((l) => l && !SKIP.test(l) && !/\.(pdf|jpe?g|png|mp4|opus|docx?|xlsx?|vcf)$/i.test(l)).join('\n').trim()))
 
 // Pasangan "pesan customer -> balasan tim PAP" (pesan berurutan dari pengirim yang sama digabung)
 export function chatPairs(raw: string, papName: string, max = 400) {
