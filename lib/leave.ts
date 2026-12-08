@@ -26,6 +26,8 @@ export function requireLeave(user: UserProfile) {
   if (!user.menus.includes('izin-cuti' as never)) fail(403, 'Anda tidak punya akses ke menu Izin & Cuti.')
 }
 export const canApproveLeave = canManageHr
+// Pengajuan untuk diri sendiri (NIP akun yang login): tidak bisa disetujui / ditolak oleh dirinya
+export const isOwnLeave = (nip: string, user: UserProfile) => !!user.employeeNip && nip === user.employeeNip
 
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400e3).toISOString().slice(0, 10)
@@ -131,8 +133,9 @@ export async function createLeave(v: LeaveInput, user: UserProfile) {
     const prefix = `IZ/${todayWib().slice(0, 4)}/${todayWib().slice(5, 7)}/`
     const [[last]] = await conn.query<Row[]>('SELECT nomor FROM leave_requests WHERE nomor LIKE ? ORDER BY nomor DESC LIMIT 1 FOR UPDATE', [`${prefix}%`])
     const nomor = `${prefix}${String(Number(String(last?.nomor ?? '').slice(-4) || 0) + 1).padStart(4, '0')}`
-    // HRD / GM yang mengajukan langsung disetujui
-    const auto = canApproveLeave(user)
+    // HRD / GM / Admin yang menginput izin karyawan LAIN langsung disetujui; izin untuk dirinya sendiri tetap
+    // menunggu persetujuan HRD / GM lain (tidak boleh menyetujui pengajuan sendiri)
+    const auto = canApproveLeave(user) && !isOwnLeave(v.nip, user)
     const [res] = await conn.query<ResultSetHeader>(
       `INSERT INTO leave_requests (nomor, nip, nama, divisi, jenis, tanggal_mulai, tanggal_selesai, hari, alasan, lampiran_url, status, approved_by, approved_at, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -184,6 +187,7 @@ export async function setLeaveStatus(id: number, action: string, catatan: string
   let status: LeaveStatus
   if (action === 'setujui' || action === 'tolak') {
     if (!hr) fail(403, 'Persetujuan izin / cuti oleh HRD atau GM.')
+    if (isOwnLeave(cur.nip, user)) fail(403, 'Pengajuan Anda sendiri disetujui / ditolak oleh HRD atau GM lain.')
     if (cur.status !== 'diajukan') fail(400, 'Pengajuan ini sudah diproses.')
     status = action === 'setujui' ? 'disetujui' : 'ditolak'
     if (status === 'disetujui') await checkLeave({ ...cur, lampiran_url: cur.lampiran_url, alasan: cur.alasan }, id)

@@ -149,7 +149,7 @@ function LeaveForm({ item, employees, approver, onClose, onSaved }: { item: Leav
       if (item) await api(`/api/hrd/leaves/${item.id}`, { method: 'PUT', json: v })
       else {
         const r = await api<{ nomor: string; auto: boolean }>('/api/hrd/leaves', { method: 'POST', json: v })
-        return onSaved(r.auto ? `${r.nomor} disimpan dan langsung disetujui; Absensi sudah ditandai.` : `${r.nomor} diajukan. HRD / GM mendapat notifikasi untuk persetujuan.`)
+        return onSaved(r.auto ? `${r.nomor} disimpan dan langsung disetujui; Absensi sudah ditandai.` : `${r.nomor} diajukan. ${approver ? 'Pengajuan untuk diri sendiri menunggu persetujuan HRD / GM lain' : 'HRD / GM mendapat notifikasi untuk persetujuan'}.`)
       }
       onSaved('Pengajuan diperbarui.')
     } catch (err) {
@@ -192,6 +192,8 @@ function LeaveDetail({ item, user, approver, onClose, onEdit, onChanged }: { ite
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const mine = item.created_by === user.id
+  // Izin untuk diri sendiri: tidak bisa disetujui / ditolak sendiri (oleh HRD / GM lain)
+  const ownLeave = !!user.employeeNip && item.nip === user.employeeNip
   async function act(action: 'setujui' | 'tolak' | 'batal') {
     if (action !== 'setujui' && !(await confirmDialog(action === 'tolak' ? 'Tolak pengajuan ini?' : 'Batalkan pengajuan ini?'))) return
     setBusy(true)
@@ -221,8 +223,8 @@ function LeaveDetail({ item, user, approver, onClose, onEdit, onChanged }: { ite
         <span className="pap-spacer" />
         {canEdit && <button className="pap-btn" onClick={onEdit}><Pencil /> Ubah</button>}
         {(approver ? ['diajukan', 'disetujui'] : mine ? ['diajukan'] : []).includes(item.status) && <button className="pap-btn" disabled={busy} onClick={() => act('batal')}>Batalkan</button>}
-        {approver && item.status === 'diajukan' && <button className="pap-btn danger" disabled={busy} onClick={() => act('tolak')}><XCircle /> Tolak</button>}
-        {approver && item.status === 'diajukan' && <button className="pap-primary-button" disabled={busy} onClick={() => act('setujui')}><CheckCircle2 /> Setujui</button>}
+        {approver && !ownLeave && item.status === 'diajukan' && <button className="pap-btn danger" disabled={busy} onClick={() => act('tolak')}><XCircle /> Tolak</button>}
+        {approver && !ownLeave && item.status === 'diajukan' && <button className="pap-primary-button" disabled={busy} onClick={() => act('setujui')}><CheckCircle2 /> Setujui</button>}
       </>}>
       {error && <Notice onClose={() => setError('')}>{error}</Notice>}
       <div className="pap-detail-badges"><span className={`pap-status ${LSTATUS[item.status][1]}`}>{LSTATUS[item.status][0]}</span></div>
