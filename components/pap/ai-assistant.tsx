@@ -264,9 +264,7 @@ export function AiAssistant({ userId, userName }: { userId: number; userName: st
   const first = userName.split(' ')[0]
   return (
     <>
-      <button type="button" className={`pap-ai-fab ${open ? 'hidden' : ''}`} onClick={() => setOpen(true)} aria-label="Buka PAP AI">
-        <Sparkles /><span className="pap-ai-fab-badge">AI</span><span className="pap-ai-fab-label">Tanya PAP AI</span>
-      </button>
+      <AiFab hidden={open} onOpen={() => setOpen(true)} />
       {open && <button type="button" className="pap-ai-backdrop" aria-label="Tutup PAP AI" onClick={() => closeOnOutsideClick() && setOpen(false)} />}
       <aside className={`pap-ai-panel ${open ? 'open' : ''} ${wide ? 'wide' : ''}`} aria-label="PAP AI" aria-hidden={!open}>
         <header className="pap-ai-head">
@@ -307,5 +305,99 @@ export function AiAssistant({ userId, userName }: { userId: number; userName: st
         <p className="pap-ai-foot">PAP AI bisa keliru. Cek angka penting di menu terkait.</p>
       </aside>
     </>
+  )
+}
+
+// Tombol PAP AI melayang yang bisa diseret (mouse / sentuhan) agar tidak menutupi isi halaman.
+// Posisi = jarak dari tepi kanan & bawah layar, diingat per perangkat; klik biasa tetap membuka PAP AI.
+// Selalu dijaga tetap di dalam layar.
+const FAB_POS_KEY = 'pap-ai-fab-pos'
+const FAB_MARGIN = 8
+type FabPos = { right: number; bottom: number }
+function clampFab(p: FabPos, size: number): FabPos {
+  const maxRight = Math.max(FAB_MARGIN, window.innerWidth - size - FAB_MARGIN)
+  const maxBottom = Math.max(FAB_MARGIN, window.innerHeight - size - FAB_MARGIN)
+  return { right: Math.min(Math.max(p.right, FAB_MARGIN), maxRight), bottom: Math.min(Math.max(p.bottom, FAB_MARGIN), maxBottom) }
+}
+function AiFab({ hidden, onOpen }: { hidden: boolean; onOpen: () => void }) {
+  const ref = useRef<HTMLButtonElement | null>(null)
+  const [pos, setPos] = useState<FabPos | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<{ x: number; y: number; right: number; bottom: number; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
+
+  // Posisi tersimpan (localStorage bisa diblokir: abaikan) & jaga tetap di layar saat ukuran jendela berubah
+  useEffect(() => {
+    const size = () => ref.current?.offsetWidth ?? 58
+    try {
+      const raw = localStorage.getItem(FAB_POS_KEY)
+      const saved = raw ? (JSON.parse(raw) as FabPos) : null
+      if (saved && Number.isFinite(saved.right) && Number.isFinite(saved.bottom)) setPos(clampFab(saved, size()))
+    } catch {
+      // abaikan
+    }
+    const onResize = () => setPos((p) => (p ? clampFab(p, size()) : p))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return
+    const r = e.currentTarget.getBoundingClientRect()
+    drag.current = { x: e.clientX, y: e.clientY, right: window.innerWidth - r.right, bottom: window.innerHeight - r.bottom, moved: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved && Math.hypot(dx, dy) < 6) return
+    if (!d.moved) {
+      d.moved = true
+      setDragging(true)
+    }
+    setPos(clampFab({ right: d.right - dx, bottom: d.bottom - dy }, e.currentTarget.offsetWidth))
+  }
+  function onPointerUp(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = drag.current
+    drag.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    if (!d?.moved) return
+    suppressClick.current = true
+    setDragging(false)
+    setPos((p) => {
+      try {
+        if (p) localStorage.setItem(FAB_POS_KEY, JSON.stringify(p))
+      } catch {
+        // abaikan
+      }
+      return p
+    })
+  }
+  // Label "Tanya PAP AI" pindah ke kanan bila tombol berada di sisi kiri layar
+  const onLeft = !!pos && typeof window !== 'undefined' && pos.right > window.innerWidth / 2
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`pap-ai-fab ${hidden ? 'hidden' : ''} ${dragging ? 'dragging' : ''} ${onLeft ? 'label-right' : ''}`}
+      style={pos ? { right: pos.right, bottom: pos.bottom } : undefined}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onClick={() => {
+        if (suppressClick.current) {
+          suppressClick.current = false
+          return
+        }
+        onOpen()
+      }}
+      aria-label="Buka PAP AI"
+      title="Klik untuk membuka PAP AI · seret untuk memindahkan"
+    >
+      <Sparkles /><span className="pap-ai-fab-badge">AI</span><span className="pap-ai-fab-label">Tanya PAP AI · bisa diseret</span>
+    </button>
   )
 }
