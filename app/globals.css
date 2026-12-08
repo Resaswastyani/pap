@@ -2059,6 +2059,11 @@ a.pap-btn.disabled, a.pap-primary-button.disabled { pointer-events:none; opacity
 .ga-pay button.due { border-color:#ef5a3c; color:#ef5a3c; }
 .ga-pay button.none { opacity:.35; cursor:default; }
 .ga-pay button:disabled { cursor:default; }
+/* Bulan yang bisa diklik (GA / Admin): jelas terlihat sebagai tombol */
+.ga-pay button.can { transition:background .12s ease, border-color .12s ease, color .12s ease, transform .12s ease; }
+.ga-pay button.can:not(:disabled):hover { border-color:#1db98a; background:rgb(29 185 138 / .12); color:#12895f; transform:translateY(-1px); }
+.ga-pay button.can.paid:not(:disabled):hover { background:#169c74; color:#fff; }
+.ga-pay button.can:focus-visible { outline:2px solid rgb(29 185 138 / .5); outline-offset:1px; }
 .ga-items { display:grid; gap:8px; }
 .ga-item-row { display:grid; grid-template-columns:minmax(0, 2.4fr) 80px 90px minmax(0, 1.2fr) 38px; gap:8px; align-items:center; }
 @media (max-width:700px) { .ga-item-row { grid-template-columns:1fr 1fr; } .ga-item-row > :first-child { grid-column:1 / -1; } }

@@ -69,9 +69,10 @@ function PayChips({ pay, year, onToggle, busy }: { pay: Pay; year: number; onTog
         const lunas = !!pay[key]
         const due = !lunas && known && key <= current
         return (
-          <button key={key} type="button" title={`${m} ${year}: ${!known ? 'kolom bulan belum ada di sheet' : lunas ? 'sudah dibayar' : 'belum dibayar'}`}
-            className={`${lunas ? 'paid' : ''} ${due ? 'due' : ''} ${!known ? 'none' : ''}`} disabled={!onToggle || !known || !!busy}
-            aria-pressed={lunas} onClick={() => onToggle?.(key, !lunas)}>
+          <button key={key} type="button"
+            title={`${m} ${year}: ${!known ? 'kolom bulan belum ada di sheet' : lunas ? `sudah dibayar${onToggle ? ' · klik untuk membatalkan' : ''}` : `belum dibayar${onToggle ? ' · klik untuk menandai sudah dibayar' : ''}`}`}
+            className={`${lunas ? 'paid' : ''} ${due ? 'due' : ''} ${!known ? 'none' : ''} ${onToggle && known ? 'can' : ''}`} disabled={!onToggle || !known || !!busy}
+            aria-pressed={lunas} aria-label={`${m} ${year} ${lunas ? 'sudah dibayar' : 'belum dibayar'}`} onClick={() => onToggle?.(key, !lunas)}>
             {busy === key ? '…' : m.slice(0, 3)}
           </button>
         )
@@ -124,11 +125,15 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
       return false
     }
   }
-  async function togglePay(jenis: 'hp' | 'wifi', id: number, bulan: string, lunas: boolean) {
+  async function togglePay(jenis: 'hp' | 'wifi', id: number, bulan: string, lunas: boolean, nama: string) {
+    const label = `${jenis === 'wifi' ? 'WiFi' : 'Nomor'} ${nama} · ${MONTHS[Number(bulan.slice(5)) - 1]} ${bulan.slice(0, 4)}`
+    if (!lunas && !(await confirmDialog(`Batalkan tanda sudah dibayar untuk ${label}?`))) return
     setPayBusy(`${jenis}:${id}:${bulan}`)
     setError('')
+    setMessage('')
     try {
       await api(`/api/ga/data/${id}?jenis=${jenis}`, { method: 'PATCH', json: { bayar: { bulan, lunas } } })
+      setMessage(`${label} ditandai ${lunas ? 'sudah dibayar' : 'belum dibayar'} (tersimpan ke spreadsheet GA).`)
       await load()
     } catch (e) {
       setError((e as Error).message)
@@ -223,7 +228,7 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
                     <td><div className="pap-cell-title pap-nowrap">{p.nomor}</div><div className="pap-cell-sub">{p.no ? `#${p.no} · ` : ''}{p.ket ?? '—'}</div></td>
                     <td>{p.provider ?? '—'}</td>
                     <td><DueBadge date={p.masa_aktif} /></td>
-                    <td><PayChips pay={p.pembayaran} year={year} busy={payBusy?.startsWith(`hp:${p.id}:`) ? payBusy.split(':')[2] : payBusy ? 'x' : null} onToggle={manage ? (b, l) => togglePay('hp', p.id, b, l) : undefined} /></td>
+                    <td><PayChips pay={p.pembayaran} year={year} busy={payBusy?.startsWith(`hp:${p.id}:`) ? payBusy.split(':')[2] : payBusy ? 'x' : null} onToggle={manage ? (b, l) => togglePay('hp', p.id, b, l, p.nomor) : undefined} /></td>
                     {manage && <td><RowActions label={p.nomor} onEdit={() => setForm({ jenis: 'hp', item: p })} onDelete={() => remove('hp', p.id, p.nomor)} /></td>}
                   </tr>
                 ))}
@@ -254,7 +259,7 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
                     <td>{w.nama_pelanggan ?? '—'}<div className="pap-cell-sub">ID {w.id_pelanggan ?? '—'}{w.call_center ? ` · CS ${w.call_center}` : ''}</div></td>
                     <td className="pap-num pap-nowrap">{rp(w.biaya)}<div className="pap-cell-sub">/ bulan</div></td>
                     <td className="pap-nowrap">{w.jatuh_tempo ?? '—'}</td>
-                    <td>{Object.keys(w.pembayaran).length ? <PayChips pay={w.pembayaran} year={year} busy={payBusy?.startsWith(`wifi:${w.id}:`) ? payBusy.split(':')[2] : payBusy ? 'x' : null} onToggle={manage ? (b, l) => togglePay('wifi', w.id, b, l) : undefined} /> : <span className="pap-muted">Tidak ada di tabel bayar</span>}</td>
+                    <td>{Object.keys(w.pembayaran).length ? <PayChips pay={w.pembayaran} year={year} busy={payBusy?.startsWith(`wifi:${w.id}:`) ? payBusy.split(':')[2] : payBusy ? 'x' : null} onToggle={manage ? (b, l) => togglePay('wifi', w.id, b, l, w.nama) : undefined} /> : <span className="pap-muted">Tidak ada di tabel bayar</span>}</td>
                     {manage && <td><RowActions label={w.nama} onEdit={() => setForm({ jenis: 'wifi', item: w })} onDelete={() => remove('wifi', w.id, w.nama)} /></td>}
                   </tr>
                 ))}
