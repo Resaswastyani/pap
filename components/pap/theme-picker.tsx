@@ -56,7 +56,19 @@ function readable(c: Rgb, bg: Rgb, target = 4.5) {
   for (let t = 0; t <= 1; t += 0.04) { const m = mix(c, to, t); if (contrast(m, bg) >= target) return m }
   return to
 }
-const isHex = (v: string | null): v is string => !!v && /^#[0-9a-f]{6}$/i.test(v)
+// Geser rona (hue) warna, saturasi & kecerahan dipertahankan
+function hueShift(c: Rgb, deg: number): Rgb {
+  const [r, g, b] = c.map((v) => v / 255)
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min
+  if (d === 0) return c
+  const s = d / (1 - Math.abs(2 * l - 1))
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  h = (((h * 60 + deg) % 360) + 360) % 360
+  const k = (n: number) => (n + h / 30) % 12
+  const f = (n: number) => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))
+  return [f(0) * 255, f(8) * 255, f(4) * 255]
+}
+const isHex =(v: string | null): v is string => !!v && /^#[0-9a-f]{6}$/i.test(v)
 
 export function applyAccent(hex: string, dark: boolean) {
   const c = toRgb(isHex(hex) ? hex : DEFAULT_ACCENT)
@@ -75,7 +87,17 @@ export function applyAccent(hex: string, dark: boolean) {
   if (tinted) {
     let side = mix(c, [16, 17, 26], 0.68)
     while (contrast([255, 255, 255], side) < 9) side = mix(side, [0, 0, 0], 0.15)
+    // Gradasi: warna pasangan = rona digeser ±35°, tetap terbaca untuk teks di atas tombol
+    const onWhite = vars['--pap-on-accent'] === '#fff'
+    let g2 = hueShift(c, 35)
+    for (let i = 0; i < 12 && contrast(onWhite ? [255, 255, 255] : [27, 29, 46], g2) < 3; i++) g2 = mix(g2, onWhite ? [0, 0, 0] : [255, 255, 255], 0.12)
+    let side2 = mix(hueShift(c, -35), [10, 10, 16], 0.78)
+    while (contrast([255, 255, 255], side2) < 9) side2 = mix(side2, [0, 0, 0], 0.15)
     Object.assign(vars, {
+      '--pap-accent-2': toHex(g2),
+      '--pap-accent-2-rgb': g2.map(Math.round).join(' '),
+      '--pap-t-sidebar-2': toHex(side2),
+      '--pap-td-sidebar-2': toHex(mix(hueShift(c, -35), [12, 12, 18], 0.86)),
       '--pap-t-bg': toHex(mix([244, 245, 248], c, 0.12)),
       '--pap-t-surface': toHex(mix([255, 255, 255], c, 0.035)),
       '--pap-t-border': toHex(mix([230, 232, 239], c, 0.22)),

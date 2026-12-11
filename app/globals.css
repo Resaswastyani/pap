@@ -3930,6 +3930,14 @@ a.pap-row-action { text-decoration:none; }
 /* Menu tema & warna Pantone */
 html[data-pap-tint] .pap-shell { --pap-bg: var(--pap-t-bg); --pap-surface: var(--pap-t-surface); --pap-border: var(--pap-t-border); --pap-sidebar: var(--pap-t-sidebar); }
 html[data-pap-tint] .pap-shell.dark { --pap-bg: var(--pap-td-bg); --pap-surface: var(--pap-td-surface); --pap-border: var(--pap-td-border); --pap-sidebar: var(--pap-td-sidebar); }
+/* Gradasi tema Pantone: latar, sidebar, tombol utama & menu aktif */
+html[data-pap-tint] .pap-shell { --pap-sidebar-2: var(--pap-t-sidebar-2); background: radial-gradient(1100px 620px at 100% -8%, rgb(var(--pap-accent-rgb) / .2), transparent 62%), radial-gradient(900px 560px at 18% 112%, rgb(var(--pap-accent-2-rgb) / .16), transparent 60%), var(--pap-bg); background-attachment: fixed; }
+html[data-pap-tint] .pap-shell.dark { --pap-sidebar-2: var(--pap-td-sidebar-2); background: radial-gradient(1100px 620px at 100% -8%, rgb(var(--pap-accent-rgb) / .13), transparent 62%), radial-gradient(900px 560px at 18% 112%, rgb(var(--pap-accent-2-rgb) / .1), transparent 60%), var(--pap-bg); background-attachment: fixed; }
+html[data-pap-tint] .pap-sidebar { background: linear-gradient(170deg, var(--pap-sidebar) 0%, var(--pap-sidebar) 35%, var(--pap-sidebar-2) 100%); }
+html[data-pap-tint] .pap-topbar { background: linear-gradient(90deg, var(--pap-surface), rgb(var(--pap-accent-rgb) / .07)), var(--pap-surface); }
+html[data-pap-tint] .pap-primary-button { background: linear-gradient(120deg, var(--pap-accent), var(--pap-accent-2)); }
+html[data-pap-tint] .pap-nav-item.active { background: linear-gradient(90deg, rgb(var(--pap-accent-rgb) / .32), rgb(var(--pap-accent-2-rgb) / .1)); }
+html[data-pap-tint] .pap-nav-item.active::before { background: linear-gradient(180deg, var(--pap-accent), var(--pap-accent-2)); }
 .pap-theme-wrap { position:relative; }
 .pap-icon-button i.pap-theme-dot { top:auto; right:5px; bottom:5px; width:9px; height:9px; border:2px solid var(--pap-surface); box-sizing:content-box; }
 .pap-theme-menu { position:absolute; top:48px; right:0; z-index:40; display:flex; flex-direction:column; gap:10px; width:330px; padding:16px; border:1px solid var(--pap-border); border-radius:14px; background:var(--pap-surface); box-shadow:0 18px 40px rgb(0 0 0 / .18); }
