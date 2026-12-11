@@ -131,14 +131,33 @@ export async function voiceInfo() {
 }
 
 // Suara dari server (/api/tts, Gemini TTS): diputar berurutan lewat AudioContext yang sudah disiapkan saat klik pertama.
-// Gagal (server belum dikonfigurasi / kuota habis): cukup nada.
+// Gagal (server belum dikonfigurasi / kuota habis): dibacakan suara Indonesia perangkat bila ada (selain itu cukup nada),
+// dan server tidak dicoba lagi selama 30 menit agar kuota Gemini tidak terus terkuras.
+const SERVER_COOLDOWN_MS = 30 * 60 * 1000
+let serverDownUntil = 0
+function speakDevice(texts: string[]) {
+  const v = indonesianVoice()
+  if (!v || typeof speechSynthesis === 'undefined') return
+  for (const text of texts) {
+    const u = new SpeechSynthesisUtterance(text)
+    u.voice = v
+    u.lang = v.lang
+    u.pitch = 1.05
+    speechSynthesis.speak(u)
+  }
+}
 let serverQueue: Promise<void> = Promise.resolve()
 function playServer(texts: string[]) {
+  if (Date.now() < serverDownUntil) return void speakDevice(texts)
   serverQueue = serverQueue.then(async () => {
-    for (const text of texts) {
+    for (const [i, text] of texts.entries()) {
       try {
         const res = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: voiceChoice() === 'perangkat' ? undefined : voiceChoice() }) })
-        if (!res.ok || !audio) return
+        if (!res.ok) {
+          serverDownUntil = Date.now() + SERVER_COOLDOWN_MS
+          return speakDevice(texts.slice(i))
+        }
+        if (!audio) return
         const buf = await audio.decodeAudioData(await res.arrayBuffer())
         await new Promise<void>((done) => {
           const src = audio!.createBufferSource()

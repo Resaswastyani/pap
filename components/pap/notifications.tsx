@@ -177,7 +177,9 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
         lastSeen.current = maxId
         writeLastSeen(userId, maxId)
       }
-      announce(fresh) // notifikasi baru: nada + dibacakan (bisa dimatikan di panel)
+      // Notifikasi baru: nada + dibacakan (bisa dimatikan di panel). Pemberitahuan versi baru tidak dibacakan: dikirim ke
+      // semua user sekaligus setelah deploy, membacakannya menghabiskan kuota suara Gemini (cukup tampil di lonceng & pop-up)
+      announce(fresh.filter((item) => !item.title.startsWith('SIMPAP diperbarui')))
       for (const item of fresh) {
         setToasts((list) => [...list.filter((t) => t.id !== item.id), item].slice(-3))
         // Reminder tetap tampil sampai ditutup; jenis lain hilang sendiri

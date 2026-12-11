@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { loadPr, loadPrItems, notifyPr, PR_FLOW, readPrInput } from '@/lib/purchase-requests'
+import { loadPr, loadPrItems, notifyPr, notifyPrEdited, PR_FLOW, readPrInput } from '@/lib/purchase-requests'
 import { canApproveAsAccounting, canApproveAsGm, canApprovePurchase, canCheckPurchase, canDeletePurchaseRequest, canEditPurchaseRequest, canManageTeknik, canProcessPurchase, moveStock, PR_STATUS, requireTeknikMenu, todayWib, type PrStatus } from '@/lib/teknik'
 import { softDelete } from '@/lib/recycle-bin'
 import { mySignature, readSignatureImage } from '@/lib/quotation-signature'
@@ -16,7 +16,8 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   requireTeknikMenu(user, 'pengajuan-pembelian', 'Pengajuan Pembelian')
   const pr = await loadPr(await prId(ctx))
   const check = pr.status === 'diajukan' && canCheckPurchase(user) && !pr.checked_name
-  const approveGm = pr.status === 'diajukan' && canApproveAsGm(user) && !!pr.checked_name && !pr.gm_approved_name
+  // GM tidak menyetujui pengajuannya sendiri (GM lain yang menyetujui)
+  const approveGm = pr.status === 'diajukan' && canApproveAsGm(user) && !!pr.checked_name && !pr.gm_approved_name && pr.requested_by !== user.id
   const approveAccounting = pr.status === 'diajukan' && canApproveAsAccounting(user) && !!pr.gm_approved_name && !pr.acc_approved_name
   return NextResponse.json({
     item: pr,
@@ -74,6 +75,7 @@ export const PATCH = handle(async (request: Request, ctx: Ctx) => {
     if (pr.status !== 'diajukan') fail(400, `Pengajuan berstatus ${PR_STATUS[pr.status as PrStatus]} tidak perlu disetujui lagi.`)
     const col = asGm ? 'gm' : 'acc'
     if (asGm && !pr.checked_name) fail(400, 'Pengajuan ini belum diperiksa Purchasing. GM menyetujui setelah diperiksa Purchasing.')
+    if (pr.requested_by === user.id) fail(403, 'Pengajuan Anda sendiri disetujui oleh GM / Accounting lain.')
     if (!asGm && !pr.gm_approved_name) fail(400, 'Pengajuan ini belum disetujui GM. Accounting menyetujui setelah GM.')
     const catatan = str(body.catatan, 5000) || null
     // Tanda tangan wajib: { ttd: { nama, jabatan, image, setuju, simpan } }
@@ -168,6 +170,7 @@ export const PUT = handle(async (request: Request, ctx: Ctx) => {
   } finally {
     conn.release()
   }
+  if (pr.checked_name || pr.gm_approved_name) await notifyPrEdited(pr.id, user)
   return NextResponse.json({ item: await loadPr(pr.id) })
 })
 

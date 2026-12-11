@@ -139,7 +139,8 @@ export async function notifyPr(id: number, actor: UserProfile, isNew: boolean, s
     const title = who === 'purchasing'
       ? `${darurat}Perlu diperiksa Purchasing: pengajuan pembelian ${pr.nomor} dari ${pr.requested_name}`
       : `${darurat}Perlu persetujuan ${who === 'gm' ? 'GM' : 'Accounting'}: pengajuan pembelian ${pr.nomor} (${who === 'gm' ? 'sudah diperiksa Purchasing' : 'sudah disetujui GM'})`
-    await send(users, title, body([`diajukan ${pr.requested_name}`, pr.vendor_name && `supplier ${pr.vendor_name}`, pr.catatan_purchasing]), `minta-${who}`)
+    // Pengaju tidak diminta menyetujui pengajuannya sendiri (mis. GM yang mengajukan)
+    await send(who === 'purchasing' ? users : users.filter((uid) => uid !== pr.requested_by), title, body([`diajukan ${pr.requested_name}`, pr.vendor_name && `supplier ${pr.vendor_name}`, pr.catatan_purchasing]), `minta-${who}`)
   }
   if (isNew) return ask(pr.checked_name ? 'gm' : 'purchasing')
   if (step && pr.status === 'diajukan') {
@@ -153,6 +154,23 @@ export async function notifyPr(id: number, actor: UserProfile, isNew: boolean, s
     body([pr.vendor_name && `supplier ${pr.vendor_name}`, pr.po_number && `PO ${pr.po_number}`, pr.catatan_purchasing]),
     pr.status,
   )
+}
+
+// Isi pengajuan diubah setelah diperiksa Purchasing / disetujui GM: pemeriksaan & persetujuan diulang, jadi kabari
+// pihak berikutnya. Diubah selain Purchasing -> Purchasing memeriksa ulang; diubah Purchasing (sekaligus diperiksa) -> GM.
+export async function notifyPrEdited(id: number, actor: UserProfile) {
+  const pr = await loadPr(id)
+  if (pr.status !== 'diajukan') return
+  const toGm = !!pr.checked_name
+  const users = await divisionUserIds([toGm ? 'general_manager' : 'purchasing'])
+  await pushToUsers(await notify(users.filter((uid) => uid !== actor.id && !(toGm && uid === pr.requested_by)), {
+    type: 'pengajuan_pembelian',
+    title: `Pengajuan ${pr.nomor} diubah ${actor.name}: perlu ${toGm ? 'persetujuan GM' : 'diperiksa Purchasing'} ulang`,
+    body: [pr.item_names, pr.dibutuhkan && `dibutuhkan ${pr.dibutuhkan}`, `diajukan ${pr.requested_name}`].filter(Boolean).join(' · '),
+    page: 'Pengajuan Pembelian',
+    pageId: pr.id,
+    refKey: `pr:${pr.id}:ubah:${Date.now()}`,
+  }))
 }
 
 // Gambar tanda tangan persetujuan GM / Accounting lewat token acak (dipakai /api/ttd/<token> untuk halaman cetak & Word)
