@@ -1,5 +1,6 @@
 'use client'
 
+import { AccentPicker, useSavedAccent } from './theme-picker'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, AlertCircle, Bell, BellOff, Building2, Camera, CheckCircle2, Clock, Cloud, Copy, Cpu, Database, ExternalLink, FileSpreadsheet, FolderOpen, HardDrive, KeyRound, Monitor, Moon, Play, Plug, RefreshCw, Server, ShieldCheck, Sun, Trash2, UserRound, Wrench } from 'lucide-react'
 import { menuName } from '@/lib/menus'
@@ -95,13 +96,15 @@ function AccountTab({ user, theme, onTheme, onProfileChanged }: { user: UserProf
       </section>
       <PasswordCard />
       <section className="pap-table-card pap-settings-card">
-        <div className="pap-card-head"><div><h2>Tampilan</h2><p>Tema tersimpan di perangkat ini.</p></div></div>
+        <div className="pap-card-head"><div><h2>Tampilan</h2><p>Tema & warna tersimpan di perangkat ini.</p></div></div>
         <div className="pap-settings-body">
           <div className="pap-segmented pap-theme-choice" role="radiogroup" aria-label="Tema">
             {([['light', 'Terang', Sun], ['dark', 'Gelap', Moon], ['system', 'Ikuti perangkat', Monitor]] as [ThemeMode, string, typeof Sun][]).map(([key, label, Icon]) => (
               <button key={key} role="radio" aria-checked={theme === key} className={theme === key ? 'active' : ''} onClick={() => onTheme(key)}><Icon /> {label}</button>
             ))}
           </div>
+          <p className="pap-muted pap-accent-label">Warna tema — Pantone Color of the Year 2000–2026, atau warna lain lewat kode HEX</p>
+          <SettingsAccent />
         </div>
       </section>
       <PushCard />
@@ -581,4 +584,8 @@ function ItTab() {
       </div>
     </>
   )
+}
+
+function SettingsAccent() {
+  return <AccentPicker accent={useSavedAccent()} />
 }

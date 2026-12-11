@@ -1374,10 +1374,38 @@
       "count": 1
     },
     {
+      "rule": "complexity/deep-nesting",
+      "engine": "code-quality",
+      "file": "components/pap/ai-assistant.tsx",
+      "fingerprint": "1a938c2adca1df41",
+      "count": 1
+    },
+    {
+      "rule": "complexity/deep-nesting",
+      "engine": "code-quality",
+      "file": "components/pap/ai-assistant.tsx",
+      "fingerprint": "1c782ba0c27d6d81",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "components/pap/ai-assistant.tsx",
+      "fingerprint": "1a938c2adca1df41",
+      "count": 1
+    },
+    {
       "rule": "complexity/function-too-long",
       "engine": "code-quality",
       "file": "components/pap/ai-assistant.tsx",
       "fingerprint": "1c782ba0c27d6d81",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "components/pap/ai-assistant.tsx",
+      "fingerprint": "aa1bc9f39305ae46",
       "count": 1
     },
     {
@@ -1482,7 +1510,7 @@
       "rule": "jsx-a11y/no-autofocus",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "0a9c53007168f120",
+      "fingerprint": "6cbcab3e195c7413",
       "count": 1
     },
     {
@@ -1496,7 +1524,7 @@
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "0a9c53007168f120",
+      "fingerprint": "6cbcab3e195c7413",
       "count": 1
     },
     {
