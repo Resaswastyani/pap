@@ -70,8 +70,25 @@ export function applyAccent(hex: string, dark: boolean) {
     '--pap-accent-deep': toHex(mix(c, [0, 0, 0], 0.15)),
     '--pap-on-accent': contrast([255, 255, 255], c) >= 3 ? '#fff' : '#1b1d2e',
   }
-  const root = document.documentElement.style
-  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v)
+  // Tema penuh: sidebar, latar, kartu & garis ikut diwarnai (versi terang dan gelap); ungu bawaan = tampilan asli
+  const tinted = toHex(c) !== DEFAULT_ACCENT
+  if (tinted) {
+    let side = mix(c, [16, 17, 26], 0.68)
+    while (contrast([255, 255, 255], side) < 9) side = mix(side, [0, 0, 0], 0.15)
+    Object.assign(vars, {
+      '--pap-t-bg': toHex(mix([244, 245, 248], c, 0.12)),
+      '--pap-t-surface': toHex(mix([255, 255, 255], c, 0.035)),
+      '--pap-t-border': toHex(mix([230, 232, 239], c, 0.22)),
+      '--pap-t-sidebar': toHex(side),
+      '--pap-td-bg': toHex(mix([10, 10, 15], c, 0.07)),
+      '--pap-td-surface': toHex(mix([20, 20, 27], c, 0.09)),
+      '--pap-td-border': toHex(mix([38, 38, 47], c, 0.2)),
+      '--pap-td-sidebar': toHex(mix([15, 15, 21], c, 0.12)),
+    })
+  }
+  const root = document.documentElement
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
+  root.toggleAttribute('data-pap-tint', tinted)
 }
 
 export function readAccent() {
