@@ -7,7 +7,7 @@ import { ChevronDown, ChevronUp, RefreshCw, Sparkles, X } from 'lucide-react'
 // dan saat tab kembali aktif). Bila berbeda: tampilkan catatan perubahan + pengingat Ctrl+F5 / Ctrl+R.
 const LOADED = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
 const CHECK_MS = 5 * 60 * 1000
-type Info = { version: string; changes: { hash: string; date: string; subject: string }[] }
+type Info = { version: string; label?: string | null; changes: { hash: string; date: string; subject: string }[] }
 
 export function VersionBanner() {
   const [info, setInfo] = useState<Info | null>(null)
@@ -45,7 +45,7 @@ export function VersionBanner() {
       <div className="pap-version-main">
         <Sparkles />
         <div>
-          <strong>Versi baru SIMPAP sudah tersedia ({info.version})</strong>
+          <strong>Versi baru SIMPAP sudah tersedia ({info.label ?? info.version})</strong>
           <span>Tekan <kbd>Ctrl</kbd>+<kbd>F5</kbd> atau <kbd>Ctrl</kbd>+<kbd>R</kbd> untuk memuat ulang agar perubahan terbaru aktif.</span>
         </div>
         <div className="pap-version-actions">
