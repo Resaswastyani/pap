@@ -26,6 +26,8 @@ type Item = {
   target_id: number | null
   read_at: string | null
   created_at: string
+  // Pemberitahuan versi baru (tab Pembaruan)
+  pembaruan?: boolean
 }
 
 const POLL_MS = 30_000
@@ -148,6 +150,9 @@ function VoiceToggle() {
 export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen: (target: NotificationTarget) => void }) {
   const [items, setItems] = useState<Item[]>([])
   const [unread, setUnread] = useState(0)
+  const [unreadUpdate, setUnreadUpdate] = useState(0)
+  // Panel lonceng: tab Notifikasi (biasa) & Pembaruan (catatan versi SIMPAP)
+  const [tab, setTab] = useState<'umum' | 'pembaruan'>('umum')
   const [open, setOpen] = useState(false)
   const [toasts, setToasts] = useState<Item[]>([])
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('unsupported')
@@ -166,9 +171,10 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
 
   const poll = useCallback(async () => {
     try {
-      const res = await api<{ items: Item[]; unread: number }>('/api/notifications')
+      const res = await api<{ items: Item[]; unread: number; unread_update?: number }>('/api/notifications')
       setItems(res.items)
       setUnread(res.unread)
+      setUnreadUpdate(res.unread_update ?? 0)
       const maxId = res.items.reduce((max, item) => Math.max(max, item.id), 0)
       // Kunjungan pertama di perangkat ini: jangan banjiri pop-up dengan notifikasi lama
       if (lastSeen.current === null) lastSeen.current = readLastSeen(userId) ?? maxId
@@ -227,7 +233,9 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  async function markRead(body: { ids: number[] } | { all: true }) {
+  const shownItems = items.filter((item) => !!item.pembaruan === (tab === 'pembaruan'))
+
+  async function markRead(body: { ids: number[] } | { all: true; tab?: 'umum' | 'pembaruan' }) {
     await api('/api/notifications/read', { method: 'POST', json: body }).catch(() => {})
     poll()
   }
@@ -292,7 +300,7 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
               <strong>Notifikasi</strong>
               <span className="pap-notif-head-actions">
                 <VoiceToggle />
-                {unread > 0 && <button className="pap-link-button" onClick={() => markRead({ all: true })}>Tandai semua dibaca</button>}
+                {(tab === 'pembaruan' ? unreadUpdate : unread - unreadUpdate) > 0 && <button className="pap-link-button" onClick={() => markRead({ all: true, tab })}>Tandai semua dibaca</button>}
               </span>
             </div>
             {iosNeedsInstall ? (
@@ -311,8 +319,15 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
               <button className="pap-notif-enable" onClick={enableOs} disabled={enabling}><BellRing /> {enabling ? 'Mengaktifkan...' : permission === 'granted' ? 'Hubungkan notifikasi HP / perangkat ini' : 'Aktifkan notifikasi di HP / perangkat ini'}</button>
             )}
             {pushError && <p className="pap-notif-hint error">{pushError}</p>}
+            <div className="pap-notif-tabs" role="tablist" aria-label="Jenis notifikasi">
+              {([['umum', 'Notifikasi', unread - unreadUpdate], ['pembaruan', 'Pembaruan', unreadUpdate]] as const).map(([key, label, n]) => (
+                <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
+                  {label}{n > 0 && <span className="pap-notif-tab-count">{n > 99 ? '99+' : n}</span>}
+                </button>
+              ))}
+            </div>
             <ul className="pap-notif-list">
-              {items.map((item) => {
+              {shownItems.map((item) => {
                 const Icon = ICONS[item.type as keyof typeof ICONS] ?? BellRing
                 return (
                   <li key={item.id}>
@@ -323,7 +338,7 @@ export function NotificationCenter({ userId, onOpen }: { userId: number; onOpen:
                   </li>
                 )
               })}
-              {!items.length && <li className="pap-notif-empty">Belum ada notifikasi.</li>}
+              {!shownItems.length && <li className="pap-notif-empty">{tab === 'pembaruan' ? 'Belum ada catatan pembaruan SIMPAP.' : 'Belum ada notifikasi.'}</li>}
             </ul>
           </div>
         )}
