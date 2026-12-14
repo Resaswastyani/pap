@@ -1,6 +1,6 @@
 'use client'
 
-import { AccentPicker, useSavedAccent } from './theme-picker'
+import { AccentPicker, GradientPicker, useSavedAccent, useSavedGradient } from './theme-picker'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, AlertCircle, Bell, BellOff, Building2, Camera, CheckCircle2, Clock, Cloud, Copy, Cpu, Database, ExternalLink, FileSpreadsheet, FolderOpen, HardDrive, KeyRound, Monitor, Moon, Play, Plug, RefreshCw, Server, ShieldCheck, Sun, Trash2, UserRound, Wrench } from 'lucide-react'
 import { menuName } from '@/lib/menus'
@@ -587,5 +587,13 @@ function ItTab() {
 }
 
 function SettingsAccent() {
-  return <AccentPicker accent={useSavedAccent()} />
+  const accent = useSavedAccent()
+  const grad = useSavedGradient()
+  return (
+    <>
+      <AccentPicker accent={accent} />
+      <span>Gradasi</span>
+      <GradientPicker accent={accent} grad={grad} />
+    </>
+  )
 }

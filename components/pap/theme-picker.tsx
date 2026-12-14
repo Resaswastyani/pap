@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
+import { Blend, Check, Monitor, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
 import type { ThemeMode } from './settings-page'
 
 // Tema warna aksen SIMPAP: Pantone Color of the Year 2000–2026 + warna bebas (kode HEX Pantone lain).
@@ -70,7 +70,17 @@ function hueShift(c: Rgb, deg: number): Rgb {
 }
 const isHex =(v: string | null): v is string => !!v && /^#[0-9a-f]{6}$/i.test(v)
 
-export function applyAccent(hex: string, dark: boolean) {
+export type GradLevel = 'off' | 'soft' | 'strong'
+export type Gradient = { level: GradLevel; second: string }
+export const DEFAULT_GRADIENT: Gradient = { level: 'soft', second: 'auto' }
+// Kekuatan gradasi: [cahaya latar 1, cahaya latar 2, titik awal gradasi sidebar, kekuatan bar atas] untuk terang / gelap
+const GRAD: Record<GradLevel, { light: number[]; dark: number[] }> = {
+  off: { light: [0, 0, 100, 0], dark: [0, 0, 100, 0] },
+  soft: { light: [0.2, 0.16, 35, 0.07], dark: [0.13, 0.1, 35, 0.05] },
+  strong: { light: [0.4, 0.32, 0, 0.16], dark: [0.26, 0.2, 0, 0.12] },
+}
+
+export function applyAccent(hex: string, dark: boolean, grad: Gradient = DEFAULT_GRADIENT) {
   const c = toRgb(isHex(hex) ? hex : DEFAULT_ACCENT)
   const surface: Rgb = dark ? [20, 20, 27] : [255, 255, 255]
   const text = readable(c, surface)
@@ -89,15 +99,24 @@ export function applyAccent(hex: string, dark: boolean) {
     while (contrast([255, 255, 255], side) < 9) side = mix(side, [0, 0, 0], 0.15)
     // Gradasi: warna pasangan = rona digeser ±35°, tetap terbaca untuk teks di atas tombol
     const onWhite = vars['--pap-on-accent'] === '#fff'
-    let g2 = hueShift(c, 35)
+    const pair = isHex(grad.second) ? toRgb(grad.second) : null
+    const g2raw = pair ?? hueShift(c, 35)
+    let g2 = g2raw
     for (let i = 0; i < 12 && contrast(onWhite ? [255, 255, 255] : [27, 29, 46], g2) < 3; i++) g2 = mix(g2, onWhite ? [0, 0, 0] : [255, 255, 255], 0.12)
-    let side2 = mix(hueShift(c, -35), [10, 10, 16], 0.78)
+    const pairSide = pair ?? hueShift(c, -35)
+    let side2 = mix(pairSide, [10, 10, 16], 0.78)
     while (contrast([255, 255, 255], side2) < 9) side2 = mix(side2, [0, 0, 0], 0.15)
+    const [glow1, glow2, sideStop, bar] = GRAD[grad.level][dark ? 'dark' : 'light']
     Object.assign(vars, {
-      '--pap-accent-2': toHex(g2),
-      '--pap-accent-2-rgb': g2.map(Math.round).join(' '),
+      '--pap-glow-1': String(glow1),
+      '--pap-glow-2': String(glow2),
+      '--pap-side-stop': `${sideStop}%`,
+      '--pap-bar-glow': String(bar),
+      '--pap-accent-2': toHex(g2raw),
+      '--pap-accent-2-rgb': g2raw.map(Math.round).join(' '),
+      '--pap-accent-2-btn': toHex(g2),
       '--pap-t-sidebar-2': toHex(side2),
-      '--pap-td-sidebar-2': toHex(mix(hueShift(c, -35), [12, 12, 18], 0.86)),
+      '--pap-td-sidebar-2': toHex(mix(pairSide, [12, 12, 18], 0.86)),
       '--pap-t-bg': toHex(mix([244, 245, 248], c, 0.12)),
       '--pap-t-surface': toHex(mix([255, 255, 255], c, 0.035)),
       '--pap-t-border': toHex(mix([230, 232, 239], c, 0.22)),
@@ -111,6 +130,7 @@ export function applyAccent(hex: string, dark: boolean) {
   const root = document.documentElement
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
   root.toggleAttribute('data-pap-tint', tinted)
+  root.toggleAttribute('data-pap-grad-off', grad.level === 'off')
 }
 
 export function readAccent() {
@@ -119,6 +139,30 @@ export function readAccent() {
 export function saveAccent(hex: string) {
   try { if (hex === DEFAULT_ACCENT) localStorage.removeItem(KEY); else localStorage.setItem(KEY, hex) } catch { /* penyimpanan browser tidak tersedia: warna hanya berlaku sampai halaman ditutup */ }
   window.dispatchEvent(new Event(EVENT))
+}
+
+const GKEY = 'pap-gradient'
+export function readGradient(): Gradient {
+  try {
+    const v = JSON.parse(localStorage.getItem(GKEY) || 'null') as Partial<Gradient> | null
+    const level = v?.level && v.level in GRAD ? v.level : DEFAULT_GRADIENT.level
+    return { level, second: isHex(v?.second ?? null) ? String(v?.second).toLowerCase() : 'auto' }
+  } catch { return DEFAULT_GRADIENT }
+}
+export function saveGradient(g: Gradient) {
+  try { localStorage.setItem(GKEY, JSON.stringify(g)) } catch { /* penyimpanan browser tidak tersedia: gradasi hanya berlaku sampai halaman ditutup */ }
+  window.dispatchEvent(new Event(EVENT))
+}
+export function useSavedGradient() {
+  const [grad, setGrad] = useState(DEFAULT_GRADIENT)
+  useEffect(() => {
+    const sync = () => setGrad(readGradient())
+    sync()
+    window.addEventListener(EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => { window.removeEventListener(EVENT, sync); window.removeEventListener('storage', sync) }
+  }, [])
+  return grad
 }
 
 // Warna aksen tersimpan, ikut berubah bila dipilih dari menu tema / Pengaturan / tab lain
@@ -137,8 +181,9 @@ export function useSavedAccent() {
 // Pasang warna aksen ke halaman (dihitung ulang saat mode terang / gelap berubah agar teks tetap terbaca)
 function useAccent(dark: boolean) {
   const accent = useSavedAccent()
-  useEffect(() => { applyAccent(accent, dark) }, [accent, dark])
-  return accent
+  const grad = useSavedGradient()
+  useEffect(() => { applyAccent(accent, dark, grad) }, [accent, dark, grad])
+  return { accent, grad }
 }
 
 // Daftar warna Pantone + warna bebas
@@ -171,11 +216,43 @@ export function AccentPicker({ accent }: { accent: string }) {
   )
 }
 
+const LEVELS: [GradLevel, string][] = [['off', 'Mati'], ['soft', 'Lembut'], ['strong', 'Kuat']]
+
+// Pengaturan gradasi: kekuatan + warna kedua (otomatis atau warna Pantone pilihan)
+export function GradientPicker({ accent, grad }: { accent: string; grad: Gradient }) {
+  if (accent === DEFAULT_ACCENT) return <p className="pap-accent-name">Pilih warna Pantone dulu untuk memakai gradasi.</p>
+  const set = (g: Partial<Gradient>) => saveGradient({ ...grad, ...g })
+  const second = PANTONE.find((p) => p.hex === grad.second)
+  return (
+    <div className="pap-accent pap-grad">
+      <div className="pap-segmented pap-theme-choice">
+        {LEVELS.map(([key, label]) => <button key={key} type="button" className={grad.level === key ? 'active' : ''} aria-pressed={grad.level === key} onClick={() => set({ level: key })}>{label}</button>)}
+      </div>
+      {grad.level !== 'off' && (
+        <>
+          <div className="pap-grad-preview" style={{ background: `linear-gradient(120deg, var(--pap-accent), var(--pap-accent-2))` }} />
+          <span className="pap-accent-name">Warna kedua</span>
+          <div className="pap-accent-grid pap-accent-grid-sm" aria-label="Warna kedua gradasi">
+            <button type="button" aria-pressed={grad.second === 'auto'} className={`pap-grad-auto${grad.second === 'auto' ? ' active' : ''}`} title="Otomatis (rona pasangan dari warna tema)" onClick={() => set({ second: 'auto' })}>Auto</button>
+            {PANTONE.filter((p) => p.hex !== accent).map((p) => (
+              <button key={p.code} type="button" aria-pressed={grad.second === p.hex} className={grad.second === p.hex ? 'active' : ''} style={{ background: p.hex }}
+                title={`${p.year} · ${p.name}`} aria-label={`Gradasi ke ${p.name}`} onClick={() => set({ second: p.hex })}>
+                {grad.second === p.hex && <Check style={{ color: contrast([255, 255, 255], toRgb(p.hex)) >= 3 ? '#fff' : '#1b1d2e' }} />}
+              </button>
+            ))}
+          </div>
+          <p className="pap-accent-name">{grad.second === 'auto' ? 'Otomatis: rona pasangan dari warna tema' : second ? `Gradasi ke ${second.name} (${second.year})` : `Gradasi ke ${grad.second.toUpperCase()}`}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 const MODES: [ThemeMode, string, typeof Sun][] = [['light', 'Terang', Sun], ['dark', 'Gelap', Moon], ['system', 'Sistem', Monitor]]
 
 // Tombol tema di topbar: mode terang / gelap / sistem + warna Pantone
 export function ThemeMenu({ theme, dark, onTheme }: { theme: ThemeMode; dark: boolean; onTheme: (mode: ThemeMode) => void }) {
-  const accent = useAccent(dark)
+  const { accent, grad } = useAccent(dark)
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -199,6 +276,8 @@ export function ThemeMenu({ theme, dark, onTheme }: { theme: ThemeMode; dark: bo
           </div>
           <b><Palette className="pap-inline-icon" /> Warna Pantone Color of the Year</b>
           <AccentPicker accent={accent} />
+          <b><Blend className="pap-inline-icon" /> Gradasi</b>
+          <GradientPicker accent={accent} grad={grad} />
         </div>
       )}
     </div>
