@@ -189,16 +189,15 @@ export function SamplePage({ user, focusId }: { user: UserProfile; focusId?: num
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         <div className="pap-table-wrap">
           <table>
-            <thead><tr><th>Nomor</th><th>Produk sample</th><th>Untuk</th><th>Diajukan</th><th>Dibutuhkan</th><th>Jadwal produksi</th><th>Status</th></tr></thead>
+            <thead><tr><th>Nomor</th><th>Produk sample</th><th>Untuk</th><th>Diajukan</th><th>Dibutuhkan</th><th>Status</th></tr></thead>
             <tbody>
               {paged.items.map((s) => (
                 <tr key={s.id} className="pap-row-link" onClick={() => setDetailId(s.id)}>
                   <td><div className="pap-cell-title">{s.nomor}</div>{s.revisi_ke > 0 && <div className="pap-cell-sub">Revisi {s.revisi_ke}</div>}</td>
-                  <td><div className="pap-cell-title">{s.nama_produk}<FreshBadge item={s} /></div><div className="pap-cell-sub">{s.item_count > 1 ? `${s.item_count} produk` : [s.jenis, s.ukuran, s.jumlah].filter(Boolean).join(' · ')}</div></td>
+                  <td className="pap-req-produk"><div className="pap-cell-title">{s.nama_produk}<FreshBadge item={s} /></div><div className="pap-cell-sub">{s.item_count > 1 ? `${s.item_count} produk` : [s.jenis, s.ukuran, s.jumlah].filter(Boolean).join(' · ')}</div></td>
                   <td>{s.target_name ?? '—'}</td>
                   <td>{s.requested_name}<div className="pap-cell-sub">{formatDate(s.created_at)}</div></td>
-                  <td className={s.tenggat && s.tenggat < new Date().toISOString().slice(0, 10) && !['disetujui', 'batal', 'dikirim'].includes(s.status) ? 'pap-followup overdue' : ''}>{formatDate(s.tenggat)}</td>
-                  <td>{formatDate(s.jadwal_produksi)}</td>
+                  <td className={s.tenggat && s.tenggat < new Date().toISOString().slice(0, 10) && !['disetujui', 'batal', 'dikirim'].includes(s.status) ? 'pap-followup overdue' : ''}>{formatDate(s.tenggat)}<div className="pap-cell-sub">{s.jadwal_produksi ? `Produksi ${formatDate(s.jadwal_produksi)}` : 'Belum dijadwalkan'}</div></td>
                   <td><Badge tone={SAMPLE_TONE[s.status]} label={SAMPLE_LABEL[s.status]} /></td>
                 </tr>
               ))}

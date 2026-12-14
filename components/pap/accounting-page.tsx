@@ -929,7 +929,7 @@ export function TaxPage(_props: { user: UserProfile }) {
   const t = data?.vat.total
   return (
     <>
-      <Heading title="Pajak" actions={<><TaxDownloads masa={masa} count={data?.vat.digunggung.faktur ?? null} onError={setError} /><MonthNav periode={masa} onChange={setMasa} /><RefreshButton loading={loading} onClick={() => load(true)} /></>}>
+      <Heading title="Pajak" actions={<><MonthNav periode={masa} onChange={setMasa} /><TaxDownloads masa={masa} count={data?.vat.digunggung.faktur ?? null} onError={setError} /><RefreshButton loading={loading} onClick={() => load(true)} /></>}>
         Pelaporan perpajakan rutin: PPN keluaran (faktur penjualan) dan masukan (faktur pembelian) per masa dari Accurate, PPN digunggung yang dicatat Accounting, status setor (NTPN) dan lapor setiap jenis pajak, serta rekap per tahun.
       </Heading>
       {error && <Notice onClose={() => setError('')}>{error}</Notice>}
@@ -1115,7 +1115,7 @@ function TaxDownloads({ masa, count, onError }: { masa: string; count: number | 
   }
   return (
     <span className="pap-dg-downloads" role="group" aria-label="Unduh laporan PPN digunggung">
-      <span className="pap-muted">Unduh laporan:</span>
+      <span className="pap-dg-label">Unduh</span>
       <button type="button" className="pap-btn" disabled={!!busy} onClick={() => download('xml')} title="XML Coretax (RetailInvoiceBulk)"><Download /> {busy === 'xml' ? 'Menyiapkan...' : 'XML'}</button>
       <button type="button" className="pap-btn" disabled={!!busy} onClick={() => download('xlsx')} title="Excel format template Retail_XML"><FileSpreadsheet /> {busy === 'xlsx' ? 'Menyiapkan...' : 'Excel'}</button>
       <button type="button" className="pap-btn" disabled={!!busy} onClick={() => (count === 0 ? empty() : window.open(`/cetak/ppn-digunggung?masa=${masa}`, '_blank', 'noopener'))} title="Halaman cetak, pilih Simpan sebagai PDF"><Printer /> PDF</button>
