@@ -32,9 +32,10 @@ export const GET = handle(async (request: Request) => {
   const q = str(params.get('q'), 100)
   if (q) where.push('(m.judul LIKE ? OR m.deskripsi LIKE ? OR m.nomor LIKE ? OR m.tempat LIKE ? OR p.judul LIKE ?)'), args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`)
 
+  // Urutan: meeting terbaru (waktu paling akhir) di atas, yang lama di bawah
   const [rows] = await db.query<MeetingRow[]>(
     `${MEETING_SELECT} WHERE ${where.join(' AND ')}
-     ORDER BY (m.status IN ('selesai','dibatalkan')), CASE WHEN m.status IN ('selesai','dibatalkan') THEN NULL ELSE m.waktu END ASC, m.waktu DESC LIMIT 500`,
+     ORDER BY m.waktu DESC, m.id DESC LIMIT 500`,
     [user.id, ...args],
   )
   const items = rows.map((row) => serializeMeeting(user, row))
