@@ -4055,3 +4055,32 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
   .pap-table-wrap table:has(td.pap-actions-cell) thead th:last-child { background:linear-gradient(rgb(var(--pap-accent-rgb) / .04), rgb(var(--pap-accent-rgb) / .04)), var(--pap-surface); }
   .pap-row-link:hover td.pap-actions-cell { background:var(--pap-surface); }
 }
+/* Tombol ikon di tabel: sebaris (tidak bertumpuk), ukuran ringkas */
+.pap-table-wrap td > .pap-icon-button { display:inline-grid; place-items:center; vertical-align:middle; }
+.pap-table-wrap td > .pap-icon-button + .pap-icon-button { margin-left:6px; }
+.pap-table-wrap td .pap-icon-button { width:32px; height:32px; border-radius:9px; }
+.pap-table-wrap td .pap-icon-button svg { width:15px; height:15px; }
+.pap-table-wrap td .pap-inline-actions { flex-wrap:nowrap; gap:6px; }
+
+/* Analisa Teknik: Detail + ikon dokumen sebaris di laptop / desktop; spek tidak terlalu sempit */
+@media (min-width:801px) {
+  .pap-ta-row-actions { display:inline-flex; align-items:center; gap:6px; }
+  .pap-ta-row-actions .pap-row-actions { display:inline-flex; }
+  .pap-ta-row-actions .pap-row-actions .pap-row-action { width:auto; }
+  .pap-ta-row-actions .pap-ta-doc-icons { display:inline-flex; }
+  .pap-ta-spek { min-width:150px; max-width:220px; }
+}
+
+/* Request Sample: kolom produk dibatasi agar tabel muat */
+@media (min-width:801px) { .pap-req-produk { min-width:200px; max-width:280px; } }
+
+/* Pajak: tombol unduh XML / Excel / PDF jadi satu grup menyatu */
+.pap-dg-downloads, .pap-page-heading .pap-dg-downloads { display:inline-flex; flex-wrap:nowrap; gap:0; }
+.pap-page-heading .pap-dg-downloads .pap-dg-label { display:inline; }
+.pap-dg-downloads .pap-dg-label { margin-right:8px; color:var(--pap-muted); font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.pap-dg-downloads .pap-btn { border-radius:0; }
+.pap-dg-downloads .pap-btn + .pap-btn { margin-left:-1px; }
+.pap-dg-downloads .pap-dg-label + .pap-btn { border-radius:10px 0 0 10px; }
+.pap-dg-downloads .pap-btn:last-child { border-radius:0 10px 10px 0; }
+.pap-dg-downloads .pap-btn:hover { position:relative; z-index:1; }
+@media (max-width:640px) { .pap-dg-downloads { width:100%; } .pap-dg-downloads .pap-btn { flex:1; justify-content:center; } }
