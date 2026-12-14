@@ -157,7 +157,7 @@ export function MeetingPage({ user, focusId, onOpenPlanning }: { user: UserProfi
       </div>
       <div className="pap-table-card">
         <div className="pap-card-head">
-          <div><h2>{view === 'calendar' ? 'Kalender meeting' : 'Daftar meeting'}</h2><p>{view === 'calendar' ? 'Klik tanggal untuk melihat agenda hari itu' : 'Meeting terdekat ditampilkan paling atas'}</p></div>
+          <div><h2>{view === 'calendar' ? 'Kalender meeting' : 'Daftar meeting'}</h2><p>{view === 'calendar' ? 'Klik tanggal untuk melihat agenda hari itu' : 'Meeting terbaru ditampilkan paling atas'}</p></div>
           <div className="pap-segmented" role="tablist" aria-label="Tampilan meeting">
             <button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'active' : ''} onClick={() => changeView('list')}><List /> Daftar</button>
             <button role="tab" aria-selected={view === 'calendar'} className={view === 'calendar' ? 'active' : ''} onClick={() => changeView('calendar')}><CalendarDays /> Kalender</button>
