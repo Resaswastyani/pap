@@ -3762,6 +3762,25 @@ a.pap-row-action { text-decoration:none; }
 .pap-wa-inbox { display:grid; grid-template-columns:minmax(280px, 360px) 1fr; gap:14px; align-items:start; }
 .pap-wa-list { display:flex; flex-direction:column; height:calc(100vh - 200px); min-height:520px; }
 .pap-wa-labels { flex-wrap:wrap; padding:0 16px 10px; }
+/* HP: inbox WA jadi satu kolom (daftar chat ATAU isi chat), tab & label digeser ke samping */
+@media (max-width:800px) {
+  .pap-wa-inbox { grid-template-columns:minmax(0,1fr); }
+  .pap-wa-inbox.has-chat > .pap-wa-list, .pap-wa-inbox:not(.has-chat) > .pap-wa-chat { display:none; }
+  .pap-wa-list, .pap-wa-chatbox { height:calc(100dvh - 170px); min-height:440px; }
+  .pap-wa-chat { min-height:0; }
+  .pap-wa-msg { max-width:88%; }
+  .pap-wa-msg img { max-width:100%; }
+}
+@media (max-width:640px) {
+  .pap-wa-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  .pap-wa-tabs::-webkit-scrollbar, .pap-wa-labels::-webkit-scrollbar { display:none; }
+  .pap-wa-tabs button { flex:none; white-space:nowrap; }
+  .pap-wa-labels { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:0 12px 10px; }
+  .pap-wa-labels button { flex:none; white-space:nowrap; }
+  .pap-wa-chat-head { padding:8px 10px; }
+  .pap-wa-chat-tools { width:100%; justify-content:flex-start; margin-left:0; }
+  .pap-wa-messages { padding:10px; }
+}
 .pap-wa-contacts { overflow:auto; flex:1; border-top:1px solid var(--pap-border); }
 .pap-wa-contact { display:flex; flex-direction:column; gap:4px; width:100%; padding:10px 16px; border:0; border-bottom:1px solid var(--pap-border); background:none; color:inherit; text-align:left; cursor:pointer; }
 .pap-wa-contact:hover { background:rgb(127 127 127 / .06); }
@@ -3971,3 +3990,17 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 .pap-accent-label { margin:14px 0 8px; font-size:12px; }
 .pap-settings-body .pap-accent { max-width:560px; }
 @media (max-width:420px) { .pap-theme-menu { position:fixed; top:70px; right:10px; left:10px; width:auto; } }
+/* HP: halaman lebih ringkas agar isi utama (daftar) cepat terlihat */
+@media (max-width:640px) {
+  .pap-content { padding-top:18px; }
+  .pap-page-heading { gap:12px; margin-bottom:18px; }
+  .pap-page-heading h1 { font-size:23px; }
+  .pap-page-heading p { font-size:12.5px; line-height:1.5; }
+  .pap-stat-grid { gap:10px; margin-bottom:14px; }
+  .pap-stat-card { padding:12px 14px; border-radius:14px; }
+  .pap-stat-card span { font-size:11.5px; }
+  .pap-stat-card strong { margin:4px 0 2px; font-size:21px; }
+  .pap-stat-card small { font-size:11px; line-height:1.35; }
+  .pap-table-wrap table:not(.pap-perm-table):not(.pap-shift-table):not(.pap-fin-list) td { min-height:26px; padding-top:5px; padding-bottom:5px; }
+  .pap-table-wrap table:not(.pap-perm-table):not(.pap-shift-table):not(.pap-fin-list) td::before { top:6px; font-size:10px; }
+}

@@ -96,7 +96,7 @@ function Inbox({ focusId, onStat, numbers }: { focusId?: number | null; onStat: 
   // Chat baru masuk: muat ulang tiap 15 detik
   useEffect(() => { const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
   return (
-    <div className="pap-wa-inbox">
+    <div className={`pap-wa-inbox${openId ? ' has-chat' : ''}`}>
       <div className="pap-table-card pap-wa-list">
         {error && <Notice onClose={() => setError('')}>{error}</Notice>}
         <div className="pap-filters">
@@ -132,7 +132,7 @@ function Inbox({ focusId, onStat, numbers }: { focusId?: number | null; onStat: 
         </div>
       </div>
       <div className="pap-table-card pap-wa-chat">
-        {openId ? <ChatView key={openId} id={openId} onChanged={load} onClose={() => setOpenId(null)} /> : <div className="pap-empty"><MessageCircle /> Pilih chat di sebelah kiri.</div>}
+        {openId ? <ChatView key={openId} id={openId} onChanged={load} onClose={() => setOpenId(null)} /> : <div className="pap-empty"><MessageCircle /> Pilih chat dari daftar.</div>}
       </div>
     </div>
   )
