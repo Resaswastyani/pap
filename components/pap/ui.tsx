@@ -268,6 +268,17 @@ export function Progress({ value }: { value: number }) {
 // Tabel tampil sebagai kartu di layar HP (lihat CSS .pap-table-wrap @max-width:640px): setiap sel diberi
 // data-label dari judul kolomnya, dan sel judul pertama ditandai data-title. Tabel matriks dikecualikan.
 const CARD_TABLES = '.pap-table-wrap table:not(.pap-perm-table):not(.pap-shift-table):not(.pap-fin-list)'
+// Teks pendek di sel (tanggal, nominal, nama, "Belum ada") ditandai data-nw agar tidak patah 2–3 baris
+// di tabel lebar (laptop / desktop, lihat CSS); teks panjang (spek, catatan) tetap boleh turun baris.
+const SHORT_TEXT = 26
+function markShortText(cell: Element) {
+  const leaves = [...cell.querySelectorAll('*')].filter((el) => !el.children.length && el.tagName !== 'svg' && el.tagName !== 'path')
+  const short = (text: string | null) => (text ?? '').trim().length <= SHORT_TEXT
+  for (const el of leaves) el.toggleAttribute('data-nw', !!el.textContent?.trim() && short(el.textContent))
+  // Sel berisi teks langsung + baris kecil (mis. nama lalu NIP): tidak patah bila setiap barisnya pendek
+  const direct = [...cell.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')
+  cell.toggleAttribute('data-nw', !!cell.textContent?.trim() && short(direct) && leaves.every((el) => short(el.textContent)))
+}
 function labelTables(root: ParentNode) {
   root.querySelectorAll<HTMLTableElement>(CARD_TABLES).forEach((table) => {
     const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '')
@@ -281,6 +292,7 @@ function labelTables(root: ParentNode) {
         cell.toggleAttribute('data-title', col === titleIndex)
         // Label panjang turun 2 baris: beri tinggi minimum agar tidak menimpa baris berikutnya
         cell.toggleAttribute('data-long', label.length > 14)
+        markShortText(cell)
         col += (cell as HTMLTableCellElement).colSpan || 1
       }
     })

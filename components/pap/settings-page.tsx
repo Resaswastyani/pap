@@ -75,7 +75,7 @@ function AccountTab({ user, theme, onTheme, onProfileChanged }: { user: UserProf
     }
   }
   return (
-    <div className="pap-settings-grid">
+    <div className="pap-settings-grid pap-masonry">
       <section className="pap-table-card pap-settings-card">
         <div className="pap-card-head"><div><h2>Profil</h2><p>Perubahan nama, email, divisi, atau role dilakukan Staff IT di Manajemen User.</p></div></div>
         {photoError && <Notice onClose={() => setPhotoError('')}>{photoError}</Notice>}

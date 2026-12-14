@@ -289,7 +289,7 @@ export function CashBankPage(_props: { user: UserProfile }) {
               {(data?.accounts ?? []).map((a) => {
                 const last = data?.recons.find((r) => r.account_no === a.no)
                 return (
-                  <tr key={a.id} className={a.is_parent ? 'pap-group-row' : ''}>
+                  <tr key={a.id} className={a.is_parent ? 'pap-acc-parent' : ''}>
                     <td><div className={a.is_parent ? 'pap-cell-title' : a.parent ? 'pap-acc-indent' : ''}>{a.name}</div><div className="pap-cell-sub">{a.no}</div></td>
                     <td className={`pap-num pap-nowrap ${a.balance < 0 ? 'pap-text-danger' : ''}`}>{a.is_parent ? <b>{formatRupiah(a.balance)}</b> : formatRupiah(a.balance)}</td>
                     <td>{last ? <>{formatDate(last.tanggal)} · <span className={Math.abs(last.selisih) < 1 ? 'pap-text-success' : 'pap-text-danger'}>{Math.abs(last.selisih) < 1 ? 'cocok' : `selisih ${formatRupiah(last.selisih)}`}</span></> : <span className="pap-muted">—</span>}</td>

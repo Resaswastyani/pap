@@ -157,7 +157,7 @@ export function ProductPage({ user, focusId }: { user: UserProfile; focusId?: nu
               {items.map((item) => (
                 <tr key={item.id} className="pap-row-link" onClick={() => setDetailId(item.id)}>
                   <td><div className="pap-cell-title">{item.nama}<FreshBadge item={item} /></div><div className="pap-cell-sub">{item.kode ?? 'Tanpa kode'}{item.accurate_item_id ? <span className="pap-chip">Accurate</span> : <span className="pap-chip">Manual</span>}{item.status === 'nonaktif' && <span className="pap-chip">nonaktif</span>}</div></td>
-                  <td>{item.customer_name ?? <span className="pap-muted">—</span>}{item.customer_count > 1 && <div className="pap-cell-sub">+{item.customer_count - 1} customer lain</div>}</td>
+                  <td><div>{item.customer_name ?? <span className="pap-muted">—</span>}</div>{item.customer_count > 1 && <div className="pap-cell-sub">+{item.customer_count - 1} customer lain</div>}</td>
                   <td>{item.jenis ?? '—'}</td>
                   <td className="pap-num pap-nowrap">{item.qty == null ? <span className="pap-muted">—</span> : `${formatNumber(item.qty)} ${item.qty_satuan ?? ''}`}</td>
                   <td className="pap-num pap-nowrap">{item.stock === null ? '—' : `${formatNumber(item.stock)} ${item.unit ?? ''}`}</td>
