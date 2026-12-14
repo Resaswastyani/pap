@@ -277,6 +277,11 @@ textarea.pap-input { resize:vertical; line-height:1.55; }
 .pap-notif-enable { display:flex; align-items:center; gap:8px; margin:0 12px 8px; padding:9px 12px; border:1px dashed var(--pap-accent); border-radius:10px; background:rgb(var(--pap-accent-rgb) / .06); color:var(--pap-accent-strong); font-size:12px; font-weight:700; text-align:left; cursor:pointer; }
 .pap-notif-enable svg { flex:none; width:15px; height:15px; }
 .pap-notif-hint { margin:0 16px 8px; color:var(--pap-muted); font-size:11px; line-height:1.4; }
+/* Tab panel lonceng: Notifikasi | Pembaruan */
+.pap-notif-tabs { display:flex; gap:4px; margin:0 12px 6px; padding:3px; border-radius:10px; background:var(--pap-bg); }
+.pap-notif-tabs button { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:6px 8px; border:0; border-radius:8px; background:transparent; color:var(--pap-muted); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+.pap-notif-tabs button.active { background:var(--pap-surface); color:var(--pap-text); box-shadow:0 1px 3px rgb(0 0 0 / .08); }
+.pap-notif-tab-count { min-width:18px; padding:1px 6px; border-radius:99px; background:#ef5a3c; color:#fff; font-size:10px; line-height:1.5; }
 .pap-notif-list { flex:1; margin:0; padding:0 6px 6px; overflow:auto; list-style:none; }
 .pap-notif-list button { display:flex; align-items:flex-start; gap:10px; width:100%; padding:10px; border:0; border-radius:10px; background:transparent; color:var(--pap-text); text-align:left; cursor:pointer; }
 .pap-notif-list button:hover { background:rgb(var(--pap-accent-rgb) / .06); }
