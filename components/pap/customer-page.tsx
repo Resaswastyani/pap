@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronRight, FileText, ImageIcon, Mail, MapPin, Pencil, Phone, Plus, Repeat, Search, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, ImageIcon, Mail, MapPin, Pencil, Phone, Plus, Repeat, Search, UserMinus, UserPlus, Users } from 'lucide-react'
 import { SECTOR_LABEL, SECTORS, type SectorKey } from '@/lib/sectors'
 import type { UserProfile } from '@/lib/users'
 import { AccurateSyncBar, formatRupiah } from './accurate'
@@ -444,13 +444,16 @@ function SectorCell({ item, canEdit, onChanged }: { item: Customer; canEdit: boo
   return (
     <div className="pap-sector-cell">
       {/* Tampil nama kategori yang berlaku; pilih kategori lain untuk mengubah, atau "Otomatis" untuk kembali ke identifikasi otomatis */}
-      <select className={`pap-select pap-sector-select ${current ?? ''}`} value={current ?? ''} disabled={busy} aria-label={`Kategori ${item.name}`} title={item.sektor_manual ? 'Dipilih manual' : 'Otomatis dari kategori Accurate / nama customer'}
+      <span className={`pap-sector-chip ${current ?? ''}`}>
+      <select className="pap-sector-select" value={current ?? ''} disabled={busy} aria-label={`Kategori ${item.name}`} title={item.sektor_manual ? 'Dipilih manual' : 'Otomatis dari kategori Accurate / nama customer'}
         onChange={(e) => change(e.target.value)}>
         {!current && <option value="">—</option>}
         {SECTORS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         {item.sektor_manual && <option value="otomatis">↺ Kembali otomatis</option>}
       </select>
-      <small className="pap-muted">{busy ? 'menyimpan…' : item.sektor_manual ? 'manual' : 'otomatis'}</small>
+      <ChevronDown aria-hidden />
+      </span>
+      <small className={item.sektor_manual ? 'manual' : ''}>{busy ? 'Menyimpan…' : item.sektor_manual ? 'Dipilih manual' : 'Otomatis'}</small>
     </div>
   )
 }

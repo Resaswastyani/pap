@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CircleDollarSign, Download, PhoneCall, Repeat, Search, ShoppingBag, UserPlus, Users } from 'lucide-react'
+import { CircleDollarSign, Download, PhoneCall, Repeat, Search, ShoppingBag, Sparkles, UserPlus, Users } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { formatNumber, formatRupiah } from './accurate'
 import { MonthNav, monthLabel } from './accurate-production'
@@ -21,6 +21,18 @@ type Data = {
 }
 const short = (v: number) => (v >= 1e9 ? `Rp ${formatNumber(v / 1e9, 2)} M` : v >= 1e6 ? `Rp ${formatNumber(v / 1e6, 1)} jt` : formatRupiah(v))
 const thisMonth = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7)
+const initials = (name: string) => name.replace(/^(PT|CV|UD|TB|TOKO)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
+function CustomerCell({ name, sub }: { name: string; sub: string }) {
+  return (
+    <div className="pap-mo-cust">
+      <span className="pap-mo-avatar" aria-hidden>{initials(name)}</span>
+      <div><div className="pap-mo-name">{name}</div><div className="pap-cell-sub">{sub || '—'}</div></div>
+    </div>
+  )
+}
+function Jenis({ baru }: { baru: boolean }) {
+  return <span className={`pap-status pap-mo-jenis ${baru ? 'success' : 'info'}`}>{baru ? <Sparkles /> : <Repeat />}{baru ? 'Baru' : 'Repeat'}</span>
+}
 const waLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '').replace(/^0/, '62')}`
 
 export function MonthlyOrdersPage(_props: { user: UserProfile }) {
@@ -93,32 +105,32 @@ export function MonthlyOrdersPage(_props: { user: UserProfile }) {
         </div>
         <div className="pap-table-wrap">
           {tab === 'order' ? (
-            <table>
-              <thead><tr><th>Customer</th><th>Jenis</th><th className="pap-num">SO</th><th className="pap-num">Nilai</th><th>Order terakhir</th><th>Nomor SO</th><th className="pap-actions-col">Aksi</th></tr></thead>
+            <table className="pap-mo-table">
+              <thead><tr><th>Customer</th><th>Jenis</th><th className="pap-center">SO</th><th className="pap-num">Nilai</th><th>Order terakhir</th><th>Nomor SO</th><th className="pap-actions-col">Aksi</th></tr></thead>
               <tbody>
                 {paged.items.map((c) => (
                   <tr key={c.accurate_id} className="pap-row-link" onClick={() => setDetail(c)}>
-                    <td><div className="pap-cell-title">{c.name}</div><div className="pap-cell-sub">{[c.customer_no, c.category].filter(Boolean).join(' · ')}</div></td>
-                    <td><span className={`pap-status ${c.baru ? 'success' : 'info'}`}>{c.baru ? 'Customer baru' : 'Repeat order'}</span></td>
-                    <td className="pap-num">{c.so_count}</td>
-                    <td className="pap-num pap-nowrap"><strong>{formatRupiah(c.nilai)}</strong></td>
+                    <td><CustomerCell name={c.name} sub={[c.customer_no, c.category].filter(Boolean).join(' · ')} /></td>
+                    <td><Jenis baru={c.baru} /></td>
+                    <td className="pap-center"><span className="pap-mo-count">{c.so_count}</span></td>
+                    <td className="pap-num pap-nowrap"><strong className="pap-mo-nilai">{formatRupiah(c.nilai)}</strong></td>
                     <td className="pap-nowrap">{formatDate(c.terakhir)}</td>
-                    <td><div className="pap-cell-sub">{c.orders.slice(0, 3).map((o) => o.number).join(', ')}{c.orders.length > 3 ? ` +${c.orders.length - 3}` : ''}</div></td>
+                    <td><div className="pap-mo-so">{c.orders.slice(0, 1).map((o) => <code key={o.id}>{o.number}</code>)}{c.orders.length > 1 && <span title={c.orders.slice(1).map((o) => o.number).join(', ')}>+{c.orders.length - 1}</span>}</div></td>
                     <td className="pap-actions-cell"><RowActions label={c.name} onView={() => setDetail(c)} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <table>
+            <table className="pap-mo-table">
               <thead><tr><th>Customer</th><th>Telepon</th><th className="pap-num">SO {data ? monthLabel(data.prev) : ''}</th><th className="pap-num">Nilai</th><th>Order terakhir</th></tr></thead>
               <tbody>
                 {pagedBelum.items.map((b) => (
                   <tr key={b.customer_id}>
-                    <td><div className="pap-cell-title">{b.name}</div><div className="pap-cell-sub">{b.customer_no}</div></td>
+                    <td><CustomerCell name={b.name} sub={b.customer_no ?? ''} /></td>
                     <td className="pap-nowrap">{b.phone ? <a href={waLink(b.phone)} target="_blank" rel="noreferrer">{b.phone}</a> : '—'}</td>
-                    <td className="pap-num">{b.so_count}</td>
-                    <td className="pap-num pap-nowrap">{formatRupiah(b.nilai)}</td>
+                    <td className="pap-num"><span className="pap-mo-count">{b.so_count}</span></td>
+                    <td className="pap-num pap-nowrap"><strong className="pap-mo-nilai">{formatRupiah(b.nilai)}</strong></td>
                     <td className="pap-nowrap">{formatDate(b.terakhir)}</td>
                   </tr>
                 ))}
@@ -136,7 +148,7 @@ export function MonthlyOrdersPage(_props: { user: UserProfile }) {
         <Modal title={detail.name} subtitle={`${[detail.customer_no, detail.category].filter(Boolean).join(' · ')} · ${detail.so_count} SO di ${monthLabel(periode)} · ${formatRupiah(detail.nilai)}`} wide onClose={() => setDetail(null)}
           footer={<><span className="pap-spacer" /><button className="pap-btn" onClick={() => setDetail(null)}>Tutup</button></>}>
           <div className="pap-detail-badges">
-            <span className={`pap-status ${detail.baru ? 'success' : 'info'}`}>{detail.baru ? 'Customer baru (order pertama)' : 'Repeat order'}</span>
+            <span className={`pap-status pap-mo-jenis ${detail.baru ? 'success' : 'info'}`}>{detail.baru ? <Sparkles /> : <Repeat />}{detail.baru ? 'Customer baru (order pertama)' : 'Repeat order'}</span>
             {detail.phone && <a className="pap-btn" href={waLink(detail.phone)} target="_blank" rel="noreferrer"><PhoneCall /> {detail.phone}</a>}
           </div>
           {detail.orders.map((o) => (
