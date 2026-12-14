@@ -4067,8 +4067,13 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
   .pap-ta-row-actions { display:inline-flex; align-items:center; gap:6px; }
   .pap-ta-row-actions .pap-row-actions { display:inline-flex; }
   .pap-ta-row-actions .pap-row-actions .pap-row-action { width:auto; }
-  .pap-ta-row-actions .pap-ta-doc-icons { display:inline-flex; }
-  .pap-ta-spek { min-width:150px; max-width:220px; }
+  .pap-ta-row-actions { flex-wrap:nowrap; white-space:nowrap; }
+  .pap-ta-row-actions .pap-ta-doc-icons { display:inline-flex; flex-wrap:nowrap; gap:0; }
+  .pap-ta-spek { min-width:130px; max-width:200px; }
+}
+@media (min-width:801px) and (max-width:1440px) {
+  .pap-ta-row-actions .pap-row-actions .pap-row-action { padding:0 9px; }
+  .pap-ta-row-actions .pap-row-actions .pap-row-action span { display:none; }
 }
 
 /* Request Sample: kolom produk dibatasi agar tabel muat */
