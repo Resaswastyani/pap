@@ -13,6 +13,8 @@ export const isPPIC = (user: UserProfile) => user.role.isAdmin || user.division.
 // Pengajuan sample disetujui (sekaligus dijadwalkan) hanya oleh Kepala Produksi, Kepala PPIC, atau GM
 export const canApproveSample = (user: UserProfile) => isManagement(user) || isLeadOf(user, 'produksi', 'ppic')
 export const sampleApprovers = () => leadAndGmUsers(['produksi', 'ppic'])
+// Review hasil sample sebelum dikirim ke customer: sales pengaju, tim Marketing (termasuk Lead), GM, atau admin
+export const canReviewSample = (user: UserProfile, s: Record<string, unknown>) => Number(s.requested_by) === user.id || isManagement(user) || isMarketing(user)
 export const isProduksi = (user: UserProfile) => user.role.isAdmin || user.division.code === 'produksi'
 // Tim pengerjaan desain: Marketing Digital (divisi Tim Desain sudah dilebur ke sini)
 export const DESIGN_TEAM = ['marketing_digital']
@@ -64,6 +66,7 @@ export const SAMPLE_STATUS = {
   dijadwalkan: 'Disetujui & dijadwalkan',
   diproduksi: 'Diproduksi',
   selesai: 'Selesai produksi',
+  lolos_review: 'Lolos review Marketing',
   dikirim: 'Dikirim ke customer',
   disetujui: 'Disetujui customer',
   revisi: 'Revisi spek',
@@ -229,7 +232,7 @@ export function sampleTodoSql(user: UserProfile) {
   if (canApproveSample(user)) parts.push("s.status = 'diajukan'")
   if (isProduksi(user)) parts.push("s.status IN ('dijadwalkan', 'diproduksi')")
   if (canRequest(user)) {
-    parts.push("(s.requested_by = ? AND s.status IN ('selesai', 'dikirim', 'revisi'))")
+    parts.push("(s.requested_by = ? AND s.status IN ('selesai', 'lolos_review', 'dikirim', 'revisi'))")
     params.push(user.id)
   }
   return parts.length ? { sql: `(${parts.join(' OR ')})`, params } : { sql: '0 = 1', params }

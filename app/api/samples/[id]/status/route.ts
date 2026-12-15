@@ -4,20 +4,22 @@ import { db } from '@/lib/db'
 import { canSupervise, logActivity } from '@/lib/marketing'
 import { formatWaktu } from '@/lib/notifications'
 import {
-  canApproveSample, divisionUsers, isPPIC, isProduksi, loadSample, logRequest, notifyRequest, optDate, readSampleRequest, requireRequestMenu,
+  canApproveSample, canReviewSample, divisionUsers, isPPIC, isProduksi, loadSample, logRequest, notifyRequest, optDate, readSampleRequest, requireRequestMenu,
   saveSampleItems, SAMPLE_STATUS, sampleApprovers, type SampleStatus,
 } from '@/lib/requests'
 
 type Ctx = { params: Promise<{ id: string }> }
 
 // Alur: diajukan -(Kepala Produksi / Kepala PPIC / GM setujui & jadwalkan)-> dijadwalkan -(Produksi mulai)-> diproduksi
-//       -(Produksi selesai)-> selesai -(kirim)-> dikirim -(customer)-> disetujui | revisi -(sales ajukan ulang dgn spek baru)-> diajukan
+//       -(Produksi selesai)-> selesai -(Marketing review: layak)-> lolos_review -(kirim)-> dikirim -(customer)-> disetujui | revisi
+//       -(sales ajukan ulang dgn spek baru)-> diajukan. Review hasil jelek: selesai -(produksi ulang)-> dijadwalkan.
 // Batal bisa dari tahap mana pun sebelum disetujui; batal oleh penyetuju pada tahap diajukan = pengajuan ditolak.
 const NEXT: Record<SampleStatus, SampleStatus[]> = {
   diajukan: ['dijadwalkan', 'batal'],
   dijadwalkan: ['dijadwalkan', 'diproduksi', 'batal'],
   diproduksi: ['selesai', 'batal'],
-  selesai: ['dikirim', 'batal'],
+  selesai: ['lolos_review', 'dijadwalkan', 'batal'],
+  lolos_review: ['dikirim', 'batal'],
   dikirim: ['disetujui', 'revisi'],
   revisi: ['diajukan', 'batal'],
   disetujui: [],
@@ -38,7 +40,18 @@ export const POST = handle(async (request: Request, ctx: Ctx) => {
   const sets: string[] = ['status = ?']
   const values: unknown[] = [to]
   let note = catatan
-  if (to === 'dijadwalkan') {
+  if (to === 'dijadwalkan' && from === 'selesai') {
+    // Review Marketing: hasil jelek -> produksi ulang (kembali dijadwalkan)
+    if (!canReviewSample(user, item)) fail(403, 'Hasil sample direview oleh Marketing.')
+    if (!catatan) fail(400, 'Tulis alasan produksi ulang (bagian hasil yang jelek).')
+    const jadwal = optDate(body.jadwal_produksi, 'jadwal produksi') ?? fail(400, 'Isi tanggal produksi ulang.')
+    sets.push('jadwal_produksi = ?', 'produksi_ulang = produksi_ulang + 1')
+    values.push(jadwal)
+    note = `Hasil tidak layak, produksi ulang ke-${Number(item.produksi_ulang ?? 0) + 1} dijadwalkan ${formatWaktu(jadwal)}: ${catatan}`
+  } else if (to === 'lolos_review') {
+    if (!canReviewSample(user, item)) fail(403, 'Hasil sample direview oleh Marketing.')
+    note = ['Lolos review Marketing, siap dikirim ke customer', catatan].filter(Boolean).join('. ')
+  } else if (to === 'dijadwalkan') {
     if (from === 'diajukan' && !canApproveSample(user)) fail(403, 'Pengajuan sample hanya bisa disetujui Kepala Produksi, Kepala PPIC, atau General Manager.')
     if (from === 'dijadwalkan' && !isPPIC(user) && !canApproveSample(user)) fail(403, 'Hanya PPIC yang dapat mengubah jadwal produksi sample.')
     const jadwal = optDate(body.jadwal_produksi, 'jadwal produksi') ?? fail(400, 'Isi tanggal jadwal produksi sample.')
@@ -86,6 +99,7 @@ export const POST = handle(async (request: Request, ctx: Ctx) => {
     dijadwalkan: [item.requested_by, ...ppic, ...produksi],
     diproduksi: [item.requested_by],
     selesai: [item.requested_by, ...ppic],
+    lolos_review: [item.requested_by, ...ppic],
     dikirim: [item.requested_by, ...ppic],
     disetujui: [item.requested_by, ...ppic, ...produksi],
     revisi: [...ppic, ...produksi],
@@ -93,7 +107,9 @@ export const POST = handle(async (request: Request, ctx: Ctx) => {
   }
   await notifyRequest(recipients[to], user.id, {
     type: 'sample_update',
-    title: `Sample ${item.nomor}: ${SAMPLE_STATUS[to]}`,
+    title: from === 'selesai' && to === 'dijadwalkan'
+      ? `Sample ${item.nomor}: produksi ulang (hasil tidak layak)`
+      : to === 'selesai' ? `Sample ${item.nomor}: selesai produksi, perlu direview Marketing` : `Sample ${item.nomor}: ${SAMPLE_STATUS[to]}`,
     body: [item.nama_produk, item.target_name, note].filter(Boolean).join(' · '),
     sampleId: item.id,
     refKey: `sample:${item.id}:${to}:${Date.now()}`,

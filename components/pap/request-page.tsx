@@ -10,13 +10,13 @@ import { AttachmentInput, AttachmentPanel, emptyAttachments, NoteFiles, pendingC
 import { api, askReason, Field, formatDate, formatSize, Modal, Notice, Pager, RowActions, usePaged, useQuickAction, confirmDialog, FreshBadge } from './ui'
 
 // ---------------- Konstanta ----------------
-type SampleStatus = 'diajukan' | 'dijadwalkan' | 'diproduksi' | 'selesai' | 'dikirim' | 'disetujui' | 'revisi' | 'batal'
+type SampleStatus = 'diajukan' | 'dijadwalkan' | 'diproduksi' | 'selesai' | 'lolos_review' | 'dikirim' | 'disetujui' | 'revisi' | 'batal'
 const SAMPLE_LABEL: Record<SampleStatus, string> = {
-  diajukan: 'Diajukan', dijadwalkan: 'Disetujui & dijadwalkan', diproduksi: 'Diproduksi', selesai: 'Selesai produksi',
+  diajukan: 'Diajukan', dijadwalkan: 'Disetujui & dijadwalkan', diproduksi: 'Diproduksi', selesai: 'Selesai produksi', lolos_review: 'Lolos review Marketing',
   dikirim: 'Dikirim ke customer', disetujui: 'Disetujui customer', revisi: 'Revisi spek', batal: 'Batal',
 }
-const SAMPLE_TONE: Record<SampleStatus, string> = { diajukan: 'warning', dijadwalkan: 'info', diproduksi: 'info', selesai: 'info', dikirim: 'info', disetujui: 'success', revisi: 'danger', batal: 'neutral' }
-const SAMPLE_FLOW: SampleStatus[] = ['diajukan', 'dijadwalkan', 'diproduksi', 'selesai', 'dikirim', 'disetujui']
+const SAMPLE_TONE: Record<SampleStatus, string> = { diajukan: 'warning', dijadwalkan: 'info', diproduksi: 'info', selesai: 'warning', lolos_review: 'info', dikirim: 'info', disetujui: 'success', revisi: 'danger', batal: 'neutral' }
+const SAMPLE_FLOW: SampleStatus[] = ['diajukan', 'dijadwalkan', 'diproduksi', 'selesai', 'lolos_review', 'dikirim', 'disetujui']
 
 type DesignStatus = 'diajukan' | 'dikerjakan' | 'review' | 'revisi' | 'disetujui' | 'batal'
 const DESIGN_LABEL: Record<DesignStatus, string> = { diajukan: 'Diajukan', dikerjakan: 'Dikerjakan', review: 'Review customer', revisi: 'Revisi', disetujui: 'Disetujui', batal: 'Batal' }
@@ -117,14 +117,14 @@ type Sample = {
   id: number; nomor: string; prospect_id: number | null; customer_id: number | null; product_id: number | null
   nama_produk: string; jenis: string | null; ukuran: string | null; ketebalan: string | null; bahan: string | null; warna_cetak: string | null
   jumlah: string | null; spesifikasi: string | null; special_request: string | null; tenggat: string | null; status: SampleStatus
-  jadwal_produksi: string | null; pengiriman: string | null; feedback: string | null; revisi_ke: number; requested_by: number
+  jadwal_produksi: string | null; pengiriman: string | null; feedback: string | null; revisi_ke: number; produksi_ulang?: number; requested_by: number
   requested_name: string; target_name: string | null; customer_no: string | null; product_name: string | null; created_at: string; item_count: number
 }
 type SampleItemRow = {
   id: number; product_id: number | null; nama_produk: string; jenis: string | null; ukuran: string | null; ketebalan: string | null
   bahan: string | null; warna_cetak: string | null; jumlah: string | null; catatan: string | null; product_name: string | null
 }
-type SampleRoles = { canRequest: boolean; ppic: boolean; produksi: boolean; approve?: boolean; isRequester?: boolean }
+type SampleRoles = { canRequest: boolean; ppic: boolean; produksi: boolean; approve?: boolean; isRequester?: boolean; review?: boolean }
 
 export function SamplePage({ user, focusId }: { user: UserProfile; focusId?: number | null }) {
   const [items, setItems] = useState<Sample[]>([])
@@ -404,7 +404,7 @@ function SampleDetail({ id, user, onClose, onChanged }: { id: number; user: User
         footer={<>{canCancel && <button className="pap-btn danger" disabled={busy} onClick={async () => { const a = await askReason({ title: 'Batalkan request sample', label: 'Alasan pembatalan', confirmLabel: 'Batalkan request' }); if (a) act({ status: 'batal', catatan: a }, 'Request sample dibatalkan.') }}><Ban /> Batalkan</button>}<span className="pap-spacer" /><button className="pap-btn" onClick={onClose}>Tutup</button></>}
       >
         {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-        <div className="pap-detail-badges"><Badge tone={SAMPLE_TONE[s]} label={SAMPLE_LABEL[s]} />{item.revisi_ke > 0 && <span className="pap-status warning">Revisi ke-{item.revisi_ke}</span>}</div>
+        <div className="pap-detail-badges"><Badge tone={SAMPLE_TONE[s]} label={SAMPLE_LABEL[s]} />{item.revisi_ke > 0 && <span className="pap-status warning">Revisi ke-{item.revisi_ke}</span>}{Number(item.produksi_ulang ?? 0) > 0 && <span className="pap-status danger">Produksi ulang {item.produksi_ulang}x</span>}</div>
         {s !== 'batal' && <Track flow={SAMPLE_FLOW} labels={SAMPLE_LABEL} status={s === 'revisi' ? 'dikirim' : s} />}
 
         {/* Panel tindakan sesuai peran & tahap */}
@@ -439,7 +439,22 @@ function SampleDetail({ id, user, onClose, onChanged }: { id: number; user: User
             <div className="pap-inline-actions"><button className="pap-primary-button" disabled={busy} onClick={() => act({ status: 'selesai', catatan }, 'Sample selesai diproduksi, sales diberi tahu.')}><CheckCircle2 /> Selesai produksi</button></div>
           </div>
         )}
-        {s === 'selesai' && (requester || roles.ppic) && (
+        {s === 'selesai' && roles.review && (
+          <div className="pap-inline-panel">
+            <strong>Review Marketing: cek hasil sample sebelum dikirim ke customer</strong>
+            <p className="pap-muted">Bila hasilnya bagus, loloskan lalu kirim. Bila jelek (warna, ukuran, cetakan, kerapian), minta produksi ulang: sample kembali dijadwalkan dan PPIC &amp; Produksi diberi tahu.</p>
+            <textarea className="pap-input" rows={2} maxLength={5000} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan review. Wajib diisi bila produksi ulang: bagian hasil yang jelek." />
+            <div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} /></div>
+            <div className="pap-inline-actions pap-wrap">
+              <button className="pap-btn danger" disabled={busy || !catatan.trim() || !jadwal} onClick={() => act({ status: 'dijadwalkan', jadwal_produksi: jadwal, catatan }, 'Produksi ulang dijadwalkan, PPIC & Produksi diberi tahu.')}><RotateCcw /> Produksi ulang</button>
+              <label className="pap-activity-date pap-inline-date"><span>Tanggal produksi ulang</span><input className="pap-input pap-date-inline" type="date" value={jadwal} onChange={(e) => setJadwal(e.target.value)} /></label>
+              <span className="pap-spacer" />
+              <button className="pap-primary-button" disabled={busy} onClick={() => act({ status: 'lolos_review', catatan }, 'Sample lolos review Marketing, siap dikirim.')}><CheckCircle2 /> Lolos review</button>
+            </div>
+          </div>
+        )}
+        {s === 'selesai' && !roles.review && <p className="pap-muted">Sample selesai diproduksi; menunggu review hasil oleh Marketing sebelum dikirim ke customer.</p>}
+        {s === 'lolos_review' && (requester || roles.ppic) && (
           <div className="pap-inline-panel">
             <strong>Kirim sample ke customer</strong>
             <input className="pap-input" maxLength={255} value={pengiriman} onChange={(e) => setPengiriman(e.target.value)} placeholder="Diantar sales / nama kurir + nomor resi" />

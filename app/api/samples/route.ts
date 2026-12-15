@@ -49,7 +49,7 @@ export const GET = handle(async (request: Request) => {
   }
   const [items] = await db.query<RowDataPacket[]>(
     `${SAMPLE_SELECT} WHERE ${where.join(' AND ')}
-     ORDER BY FIELD(s.status, 'diajukan', 'revisi', 'dijadwalkan', 'diproduksi', 'selesai', 'dikirim', 'disetujui', 'batal'), COALESCE(s.tenggat, '9999-12-31'), s.id DESC LIMIT 300`,
+     ORDER BY FIELD(s.status, 'diajukan', 'revisi', 'dijadwalkan', 'diproduksi', 'selesai', 'lolos_review', 'dikirim', 'disetujui', 'batal'), COALESCE(s.tenggat, '9999-12-31'), s.id DESC LIMIT 300`,
     params,
   )
   return NextResponse.json({
