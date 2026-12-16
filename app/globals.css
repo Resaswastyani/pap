@@ -4055,6 +4055,23 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
   .pap-table-wrap table:has(td.pap-actions-cell) thead th:last-child { background:linear-gradient(rgb(var(--pap-accent-rgb) / .04), rgb(var(--pap-accent-rgb) / .04)), var(--pap-surface); }
   .pap-row-link:hover td.pap-actions-cell { background:var(--pap-surface); }
 }
+/* Laptop: tombol Detail / Ubah / Hapus di kolom Aksi jadi ikon saja (keterangan tetap lewat title & aria-label)
+   agar kolom Aksi yang menempel di kanan tidak menutupi kolom sebelahnya (mis. Status di Prospek) */
+@media (min-width:801px) and (max-width:1599px) {
+  .pap-table-wrap td.pap-actions-cell .pap-row-actions { gap:6px; }
+  .pap-table-wrap td.pap-actions-cell .pap-row-action { width:32px; padding:0; justify-content:center; }
+  .pap-table-wrap td.pap-actions-cell .pap-row-action span { display:none; }
+  .pap-table-wrap td.pap-actions-cell { padding-left:12px; padding-right:16px; }
+}
+/* Prospek: kontak & sales boleh turun baris agar tabel muat tanpa geser di laptop */
+.pap-prospect-table td.pap-prospect-wrap, .pap-prospect-table td.pap-prospect-wrap * { white-space:normal; overflow-wrap:anywhere; }
+.pap-prospect-table td.pap-prospect-wrap { min-width:100px; max-width:150px; }
+@media (min-width:801px) {
+  .pap-table-wrap .pap-prospect-table th, .pap-table-wrap .pap-prospect-table td { padding-left:10px; padding-right:10px; }
+  .pap-table-wrap .pap-prospect-table th:first-child, .pap-table-wrap .pap-prospect-table td:first-child { padding-left:20px; }
+  .pap-table-wrap .pap-prospect-table td:first-child { max-width:260px; }
+  .pap-table-wrap .pap-prospect-table td:first-child .pap-cell-title { white-space:normal; }
+}
 /* Tombol ikon di tabel: sebaris (tidak bertumpuk), ukuran ringkas */
 .pap-table-wrap td > .pap-icon-button { display:inline-grid; place-items:center; vertical-align:middle; }
 .pap-table-wrap td > .pap-icon-button + .pap-icon-button { margin-left:6px; }

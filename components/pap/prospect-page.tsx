@@ -253,15 +253,15 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         {view === 'list' ? (
           <div className="pap-table-wrap">
-            <table>
+            <table className="pap-prospect-table">
               <thead><tr><th>Prospek</th><th>Kontak</th><th>Kebutuhan</th><th>Sales</th><th>Follow-up</th><th>Status</th><th className="pap-actions-col">Aksi</th></tr></thead>
               <tbody>
                 {(data?.items ?? []).map((p) => (
                   <tr key={p.id} className="pap-row-link" onClick={() => setDetailId(p.id)}>
                     <td><div className="pap-cell-title">{p.nama_usaha}<FreshBadge item={p} /></div><div className="pap-cell-sub">{[p.sektor, p.kota, p.sumber].filter(Boolean).join(' · ') || '—'}</div></td>
-                    <td><div>{p.kontak_nama ?? '—'}</div><div className="pap-cell-sub">{p.telepon ?? p.email ?? ''}</div></td>
+                    <td className="pap-prospect-wrap"><div>{p.kontak_nama ?? '—'}</div><div className="pap-cell-sub">{p.telepon ?? p.email ?? ''}</div></td>
                     <td><div className="pap-clamp">{p.kebutuhan ?? '—'}</div>{p.estimasi_order && <div className="pap-cell-sub">{p.estimasi_order}</div>}</td>
-                    <td>{p.sales_names ?? p.assigned_name ?? <span className="pap-muted">Belum dibagi</span>}{p.maintenance_name && <div className="pap-cell-sub">Maint: {p.maintenance_name}</div>}</td>
+                    <td className="pap-prospect-wrap">{p.sales_names ?? p.assigned_name ?? <span className="pap-muted">Belum dibagi</span>}{p.maintenance_name && <div className="pap-cell-sub">Maint: {p.maintenance_name}</div>}</td>
                     <td className={`pap-followup ${followupState(p)}`}>{p.next_followup_at ? formatDate(p.next_followup_at, true) : '—'}{p.next_visit && <div className="pap-cell-sub">Visit {formatDate(p.next_visit, true)}</div>}</td>
                     <td><ProspectBadge value={p.status} /></td>
                     <td className="pap-actions-cell"><RowActions label={p.nama_usaha} onView={() => { setAutoEdit(false); setDetailId(p.id) }} onEdit={data?.canSupervise || [p.assigned_to, p.maintenance_to, p.created_by].includes(user.id) || p.sales_ids?.includes(user.id) ? () => { setAutoEdit(true); setDetailId(p.id) } : undefined} /></td>
