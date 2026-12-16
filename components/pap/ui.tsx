@@ -275,9 +275,12 @@ function markShortText(cell: Element) {
   const leaves = [...cell.querySelectorAll('*')].filter((el) => !el.children.length && el.tagName !== 'svg' && el.tagName !== 'path')
   const short = (text: string | null) => (text ?? '').trim().length <= SHORT_TEXT
   for (const el of leaves) el.toggleAttribute('data-nw', !!el.textContent?.trim() && short(el.textContent))
-  // Sel berisi teks langsung + baris kecil (mis. nama lalu NIP): tidak patah bila setiap barisnya pendek
-  const direct = [...cell.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')
-  cell.toggleAttribute('data-nw', !!cell.textContent?.trim() && short(direct) && leaves.every((el) => short(el.textContent)))
+  // Sel berisi teks langsung + baris kecil (mis. nama lalu NIP): tidak patah bila setiap barisnya pendek.
+  // Teks langsung di elemen yang juga punya anak (mis. nama produk + label Baru) ikut diperiksa: teks panjang
+  // di sana membuat sel boleh turun baris (sebelumnya terlewat sehingga nama panjang meluber ke kolom sebelah).
+  const ownText = (node: Node) => [...node.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')
+  const mixedShort = [...cell.querySelectorAll('*')].every((el) => short(ownText(el)))
+  cell.toggleAttribute('data-nw', !!cell.textContent?.trim() && short(ownText(cell)) && mixedShort && leaves.every((el) => short(el.textContent)))
 }
 function labelTables(root: ParentNode) {
   root.querySelectorAll<HTMLTableElement>(CARD_TABLES).forEach((table) => {

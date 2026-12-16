@@ -4078,6 +4078,12 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 
 /* Request Sample: kolom produk dibatasi agar tabel muat */
 @media (min-width:801px) { .pap-req-produk { min-width:200px; max-width:280px; } }
+/* Judul di sel tabel boleh turun baris bila tidak muat (label Baru / Baru diedit tidak meluber ke kolom sebelah) */
+.pap-table-wrap td .pap-cell-title { flex-wrap:wrap; row-gap:3px; min-width:0; overflow-wrap:anywhere; }
+.pap-table-wrap td .pap-cell-title .pap-fresh { flex:none; }
+/* Request Sample: nama produk mengalir biasa, label Baru ikut di ujung teks */
+.pap-req-produk .pap-cell-title { display:block; line-height:1.4; }
+.pap-req-produk .pap-cell-title .pap-fresh { display:inline-flex; margin-left:6px; }
 
 /* Pajak: tombol unduh XML / Excel / PDF jadi satu grup menyatu */
 .pap-dg-downloads, .pap-page-heading .pap-dg-downloads { display:inline-flex; flex-wrap:nowrap; gap:0; }
