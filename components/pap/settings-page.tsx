@@ -510,52 +510,6 @@ function ItTab() {
         </section>
 
         <section className="pap-table-card pap-settings-card">
-          <div className="pap-card-head"><div><h2>Cronjob</h2><p>Dipanggil otomatis oleh cron-job.org. Status dari panggilan terakhir.</p></div></div>
-          <div className="pap-settings-body">
-            {data && !data.cron_secret && <Notice>CRON_SECRET belum diisi di server; semua cron akan ditolak.</Notice>}
-            <ul className="pap-it-crons">
-              {(data?.crons ?? []).map((c) => {
-                const [tone, text] = HEALTH[c.health]
-                return (
-                  <li key={c.name}>
-                    <div className="pap-it-cron-head">
-                      <strong>{c.label}</strong>
-                      <span className={`pap-status ${tone}`}>{text}</span>
-                    </div>
-                    <small className="pap-muted">{c.note}</small>
-                    <small>{c.last ? <>Terakhir {sejak(c.last.at)} ({wibDateTime(c.last.at)}) · HTTP {c.last.status} · {(c.last.ms / 1000).toFixed(1)} dtk{c.last.manual ? ' · manual' : ''}{c.last.detail ? <> · <span className={c.last.ok ? '' : 'pap-text-danger'}>{c.last.detail}</span></> : null}</> : 'Belum ada panggilan tercatat sejak fitur ini dipasang.'}</small>
-                    {c.last?.status === 401 && <small className="pap-text-danger">Ditolak 401: kunci di cron-job.org tidak sama dengan CRON_SECRET di server.</small>}
-                    {!!c.history?.length && (
-                      <details className="pap-it-history">
-                        <summary>Riwayat {c.history.length} panggilan terakhir</summary>
-                        <ul>
-                          {c.history.map((h, i) => (
-                            <li key={i}>
-                              <span className={`pap-status ${h.ok ? 'success' : 'danger'}`}>{h.ok ? 'OK' : 'Gagal'}</span>
-                              <span>{wibDateTime(h.at)}</span>
-                              <span className="pap-muted">HTTP {h.status} · {(h.ms / 1000).toFixed(1)} dtk{h.manual ? ' · manual' : ''}</span>
-                              {h.detail && <span className={h.ok ? 'pap-muted' : 'pap-text-danger'}>{h.detail}</span>}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                    <div className="pap-it-cron-actions">
-                      <code title={c.url}>{c.url}</code>
-                      <button type="button" className="pap-icon-button" onClick={() => copy(c.url)} aria-label="Salin URL" title="Salin URL"><Copy /></button>
-                      <button type="button" className="pap-btn" disabled={!!busy} onClick={() => act(`cron-${c.name}`, { action: 'cron', name: c.name })}>{busy === `cron-${c.name}` ? <RefreshCw className="pap-spin" /> : <Play />} {busy === `cron-${c.name}` ? 'Menjalankan...' : 'Jalankan sekarang'}</button>
-                    </div>
-                  </li>
-                )
-              })}
-              {!data && !error && <li className="pap-muted">Memuat...</li>}
-            </ul>
-            <p className="pap-muted pap-it-note">Di cron-job.org pakai URL di atas (bukan alamat lama Vercel / domain yang dialihkan) dan header <code>Authorization: Bearer &lt;CRON_SECRET&gt;</code>.</p>
-            <ItLinks links={[['Dashboard cron-job.org', 'https://console.cron-job.org/jobs']]} />
-          </div>
-        </section>
-
-        <section className="pap-table-card pap-settings-card">
           <div className="pap-card-head"><div><h2>Google Cloud</h2><p>Akses Google Drive, Sheets & login Google.</p></div></div>
           <div className="pap-settings-body">
             <ul className="pap-config-list">
@@ -589,6 +543,52 @@ function ItTab() {
           </div>
         </section>
       </div>
+
+      <section className="pap-table-card pap-settings-card pap-it-cron-card">
+        <div className="pap-card-head"><div><h2>Cronjob</h2><p>Dipanggil otomatis oleh cron-job.org. Status dari panggilan terakhir.</p></div></div>
+        <div className="pap-settings-body">
+          {data && !data.cron_secret && <Notice>CRON_SECRET belum diisi di server; semua cron akan ditolak.</Notice>}
+          <ul className="pap-it-crons">
+            {(data?.crons ?? []).map((c) => {
+              const [tone, text] = HEALTH[c.health]
+              return (
+                <li key={c.name}>
+                  <div className="pap-it-cron-head">
+                    <strong>{c.label}</strong>
+                    <span className={`pap-status ${tone}`}>{text}</span>
+                  </div>
+                  <small className="pap-muted">{c.note}</small>
+                  <small>{c.last ? <>Terakhir {sejak(c.last.at)} ({wibDateTime(c.last.at)}) · HTTP {c.last.status} · {(c.last.ms / 1000).toFixed(1)} dtk{c.last.manual ? ' · manual' : ''}{c.last.detail ? <> · <span className={c.last.ok ? '' : 'pap-text-danger'}>{c.last.detail}</span></> : null}</> : 'Belum ada panggilan tercatat sejak fitur ini dipasang.'}</small>
+                  {c.last?.status === 401 && <small className="pap-text-danger">Ditolak 401: kunci di cron-job.org tidak sama dengan CRON_SECRET di server.</small>}
+                  {!!c.history?.length && (
+                    <details className="pap-it-history">
+                      <summary>Riwayat {c.history.length} panggilan terakhir</summary>
+                      <ul>
+                        {c.history.map((h, i) => (
+                          <li key={i}>
+                            <span className={`pap-status ${h.ok ? 'success' : 'danger'}`}>{h.ok ? 'OK' : 'Gagal'}</span>
+                            <span>{wibDateTime(h.at)}</span>
+                            <span className="pap-muted">HTTP {h.status} · {(h.ms / 1000).toFixed(1)} dtk{h.manual ? ' · manual' : ''}</span>
+                            {h.detail && <span className={h.ok ? 'pap-muted' : 'pap-text-danger'}>{h.detail}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  <div className="pap-it-cron-actions">
+                    <code title={c.url}>{c.url}</code>
+                    <button type="button" className="pap-icon-button" onClick={() => copy(c.url)} aria-label="Salin URL" title="Salin URL"><Copy /></button>
+                    <button type="button" className="pap-btn" disabled={!!busy} onClick={() => act(`cron-${c.name}`, { action: 'cron', name: c.name })}>{busy === `cron-${c.name}` ? <RefreshCw className="pap-spin" /> : <Play />} {busy === `cron-${c.name}` ? 'Menjalankan...' : 'Jalankan sekarang'}</button>
+                  </div>
+                </li>
+              )
+            })}
+            {!data && !error && <li className="pap-muted">Memuat...</li>}
+          </ul>
+          <p className="pap-muted pap-it-note">Di cron-job.org pakai URL di atas (bukan alamat lama Vercel / domain yang dialihkan) dan header <code>Authorization: Bearer &lt;CRON_SECRET&gt;</code>.</p>
+          <ItLinks links={[['Dashboard cron-job.org', 'https://console.cron-job.org/jobs']]} />
+        </div>
+      </section>
     </>
   )
 }
