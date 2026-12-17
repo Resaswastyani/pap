@@ -4121,3 +4121,21 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 .pap-dg-downloads .pap-btn:last-child { border-radius:0 10px 10px 0; }
 .pap-dg-downloads .pap-btn:hover { position:relative; z-index:1; }
 @media (max-width:640px) { .pap-dg-downloads { width:100%; } .pap-dg-downloads .pap-btn { flex:1; justify-content:center; } }
+/* Pengaturan > IT: keamanan & indikasi serangan */
+.pap-sec-card { margin-top:16px; scroll-margin-top:90px; }
+.pap-sec-card > .pap-notice { margin:0 22px 12px; }
+.pap-sec-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; padding:0 22px 16px; }
+.pap-sec-chip { --sc:var(--pap-muted); display:flex; flex-direction:column; gap:2px; padding:12px 14px; border:1px solid var(--pap-border); border-left:3px solid var(--sc); border-radius:12px; background:var(--pap-surface); }
+.pap-sec-chip.danger { --sc:#dc2626; background:rgb(220 38 38 / .06); }
+.pap-sec-chip.warning { --sc:#d97706; background:rgb(217 119 6 / .07); }
+.pap-sec-chip.neutral { --sc:#64748b; }
+.pap-sec-chip.quiet { --sc:#16a34a; }
+.pap-sec-chip > span { font-size:12px; font-weight:700; color:var(--pap-text); }
+.pap-sec-chip strong { font-size:22px; line-height:1.15; color:var(--sc); }
+.pap-sec-chip strong small { font-size:11px; font-weight:600; color:var(--pap-muted); }
+.pap-sec-chip > small { font-size:11px; }
+.pap-sec-card code { font-size:11.5px; white-space:nowrap; }
+.pap-sec-detail { max-width:360px; overflow-wrap:anywhere; }
+.pap-sec-ua { max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pap-sec-card .pap-empty svg { width:18px; height:18px; vertical-align:-4px; margin-right:6px; color:#16a34a; }
+@media (max-width:640px) { .pap-sec-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); padding:0 14px 14px; gap:8px; } .pap-sec-chip { padding:10px 11px; } .pap-sec-chip strong { font-size:19px; } .pap-sec-card > .pap-notice { margin:0 14px 12px; } .pap-sec-detail, .pap-sec-ua { max-width:none; } }

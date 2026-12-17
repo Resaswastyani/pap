@@ -4,9 +4,16 @@ import { insertLog } from '@/lib/activity'
 import { createSession } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { checkCaptcha } from '@/lib/recaptcha'
+import { originError } from '@/lib/security'
+import { recordSecurityEvent } from '@/lib/security-events'
 import { findUserByEmail, toProfile } from '@/lib/users'
 
 export async function POST(request: Request) {
+  const blocked = originError(request)
+  if (blocked) {
+    await recordSecurityEvent(request, 'csrf', `Login: ${blocked}`)
+    return NextResponse.json({ error: blocked }, { status: 403 })
+  }
   const body = await request.json().catch(() => null)
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   const password = typeof body?.password === 'string' ? body.password : ''
@@ -17,11 +24,16 @@ export async function POST(request: Request) {
     console.error('[auth/login] recaptcha', error)
     return { ok: false as const, error: 'Layanan verifikasi captcha tidak dapat dihubungi. Coba lagi.' }
   })
-  if (!captcha.ok) return NextResponse.json({ error: captcha.error }, { status: 403 })
+  if (!captcha.ok) {
+    // Bot biasanya gagal di captcha: tetap dihitung sebagai login gagal (indikasi brute force)
+    await recordSecurityEvent(request, 'login_gagal', `Email: ${email.slice(0, 120)} · verifikasi captcha gagal`)
+    return NextResponse.json({ error: captcha.error }, { status: 403 })
+  }
 
   try {
     const user = await findUserByEmail(email)
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      await recordSecurityEvent(request, 'login_gagal', `Email: ${email.slice(0, 120)}${user ? '' : ' (akun tidak terdaftar)'}`, user?.id ?? null)
       await insertLog(request, { id: user?.id ?? null, name: user?.name ?? email }, { module: 'Autentikasi', action: 'login_failed', entity: { type: 'user', id: user?.id ?? null, label: email }, description: user ? 'Login gagal: password salah' : `Login gagal: email ${email} tidak terdaftar` })
       return NextResponse.json({ error: 'Email atau password salah.' }, { status: 401 })
     }

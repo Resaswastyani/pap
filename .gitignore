@@ -20,3 +20,6 @@ next-env.d.ts
 
 # File env hasil download dari Vercel
 env.download
+
+# Backup database (berisi data produksi, jangan di-commit)
+/backups/

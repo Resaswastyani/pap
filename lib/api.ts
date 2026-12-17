@@ -1,6 +1,8 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { setActivityActor, withActivity } from '@/lib/activity'
 import type { PermissionCode } from '@/lib/permissions'
+import { originError } from '@/lib/security'
+import { inspectRequest, recordSecurityEvent } from '@/lib/security-events'
 import { can, clearProfileCache, getCurrentUser, type UserProfile } from '@/lib/users'
 
 export class ApiError extends Error {
@@ -44,11 +46,25 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
   return async (...args: A) => withActivity(args[0] instanceof Request ? args[0] : null, async () => {
     const started = Date.now()
     try {
+      // Anti-CSRF: perubahan data hanya dari halaman situs ini sendiri (lihat lib/security.ts)
+      const req = args[0] instanceof Request ? args[0] : null
+      const blocked = req ? originError(req) : null
+      if (blocked) {
+        after(() => recordSecurityEvent(req!, 'csrf', blocked))
+        return NextResponse.json({ error: blocked }, { status: 403 })
+      }
+      // Pindai URL & isian untuk pola serangan (SQL injection / XSS / path traversal) -> notifikasi divisi IT
+      if (req) inspectRequest(req)
       // Matriks Menu x Aksi: tambah / ubah / hapus yang dicabut untuk role user ditolak di sini untuk semua modul
       if (args[0] instanceof Request && args[0].method !== 'GET') await checkMenuAction(args[0])
       return await fn(...args)
     } catch (error) {
-      if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status })
+      if (error instanceof ApiError) {
+        // Akses ditolak berulang (mencoba aksi di luar hak akses) dicatat sebagai indikasi keamanan
+        const req = args[0] instanceof Request ? args[0] : null
+        if (error.status === 403 && req) after(() => recordSecurityEvent(req, 'akses_ditolak', error.message))
+        return NextResponse.json({ error: error.message }, { status: error.status })
+      }
       const code = (error as { code?: string })?.code
       if (code === 'ER_DUP_ENTRY') return NextResponse.json({ error: 'Data sudah ada (duplikat).' }, { status: 409 })
       console.error('[api]', error)

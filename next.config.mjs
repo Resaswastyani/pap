@@ -30,7 +30,19 @@ const nextConfig = {
       { key: 'Accept-CH', value: 'Sec-CH-UA-Model, Sec-CH-UA-Platform-Version' },
       // Semua halaman, API, PDF & file: jangan diindeks / diarsipkan mesin pencari
       { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive, nosnippet, noimageindex' },
-    ] }]
+      // Keamanan: tidak bisa disisipkan di iframe situs lain (clickjacking), browser tidak menebak tipe file,
+      // alamat lengkap tidak bocor ke situs lain, kamera / mikrofon / lokasi hanya untuk situs ini, wajib HTTPS
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()' },
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+    ] }, {
+      // Respons API (JSON & file unggahan) tidak pernah boleh menjalankan skrip, walau file HTML / SVG dibuka langsung
+      source: '/api/:path*',
+      headers: [{ key: 'Content-Security-Policy', value: "default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'" }],
+    }]
   },
 }
 

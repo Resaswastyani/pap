@@ -12,6 +12,8 @@ const tgl = (v: string | null) => {
 }
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 // Kotak centang (Unicode, tampil sama di PDF & Word)
+// Tautan hanya http(s): alamat javascript: / data: tidak pernah dijadikan link
+const href = (url: string) => (/^https?:\/\//i.test(url) ? esc(url) : '#')
 const box = (on: boolean) => `<span class="oc-box${on ? ' on' : ''}">${on ? '&#10004;' : '&nbsp;'}</span>`
 
 export const orderCustomSettings = () => loadSettings('doc.')
@@ -68,7 +70,7 @@ export function orderCustomHtml(c: OrderChecklist, doc: Record<string, string>, 
   ${OC_AKHIR.map((x) => line(x.key, x.label)).join('')}
   ${line(OC_KELENGKAPAN.key, OC_KELENGKAPAN.label)}
 </tbody></table>
-${i.desain?.length ? `<div class="oc-desain"><h3>Desain dari Master Data (${i.desain.length})</h3><table class="oc-desain-grid"><tbody>${Array.from({ length: Math.ceil(i.desain.length / 4) }, (_, r) => `<tr>${i.desain.slice(r * 4, r * 4 + 4).map((d) => `<td>${thumbs ? `<img src="/api/order-custom/designs/${encodeURIComponent(d.id)}/thumb?s=400" alt="">` : ''}${d.web_link ? `<a href="${esc(d.web_link)}">${esc(d.name)}</a>` : esc(d.name)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+${i.desain?.length ? `<div class="oc-desain"><h3>Desain dari Master Data (${i.desain.length})</h3><table class="oc-desain-grid"><tbody>${Array.from({ length: Math.ceil(i.desain.length / 4) }, (_, r) => `<tr>${i.desain.slice(r * 4, r * 4 + 4).map((d) => `<td>${thumbs ? `<img src="/api/order-custom/designs/${encodeURIComponent(d.id)}/thumb?s=400" alt="">` : ''}${d.web_link ? `<a href="${href(d.web_link)}">${esc(d.name)}</a>` : esc(d.name)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
 ${c.catatan ? `<p class="oc-note"><b>Catatan:</b> ${esc(c.catatan).replace(/\n/g, '<br>')}</p>` : blank ? '<p class="oc-note"><b>Catatan:</b> <span class="oc-fill wide">&nbsp;</span></p>' : ''}
 
 <table class="oc-sign"><tbody><tr>
@@ -139,7 +141,7 @@ export async function orderDocCustomAppendix(docId: number, logoSrc: string, web
 <p class="oc-art-sub">${esc(sorted[0]?.nama_customer ?? '')} · ${designs.length} desain dari Master Data (Logo &amp; Desain)</p>
 ${designs.map((d, i) => `<div class="oc-art">
   ${web ? `<div class="oc-art-img"><img src="/api/order-custom/designs/${encodeURIComponent(d.id)}/thumb?s=1200" alt=""></div>` : ''}
-  <p class="oc-art-cap"><b>${i + 1}. ${esc(d.produk)}</b> · ${esc(d.name)} <span>(${esc(d.nomor)})</span>${!web && d.web_link ? `<br><a href="${esc(d.web_link)}">${esc(d.web_link)}</a>` : ''}</p>
+  <p class="oc-art-cap"><b>${i + 1}. ${esc(d.produk)}</b> · ${esc(d.name)} <span>(${esc(d.nomor)})</span>${!web && d.web_link ? `<br><a href="${href(d.web_link)}">${esc(d.web_link)}</a>` : ''}</p>
 </div>`).join('')}
 </div>` : ''
   return { forms, gambar, count: sorted.length, designs: designs.length }

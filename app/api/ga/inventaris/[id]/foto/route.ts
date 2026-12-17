@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { fail, handle, int, requireUser } from '@/lib/api'
 import { db } from '@/lib/db'
 import { loadInventaris, requireInventaris, requireInventarisManage } from '@/lib/inventaris'
+import { safeContentType } from '@/lib/security'
 
 type Ctx = { params: Promise<{ id: string }> }
 const itemId = async (ctx: Ctx) => int((await ctx.params).id) ?? fail(404, 'Barang inventaris tidak ditemukan.')
@@ -17,7 +18,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   const [[row]] = await db.query<(RowDataPacket & { foto: Buffer | null; foto_mime: string | null })[]>('SELECT foto, foto_mime FROM ga_inventaris WHERE id = ?', [await itemId(ctx)])
   if (!row?.foto) fail(404, 'Foto tidak ada.')
   return new Response(new Uint8Array(row.foto!), {
-    headers: { 'Content-Type': row.foto_mime ?? 'image/jpeg', 'Cache-Control': 'private, max-age=2592000, immutable', 'X-Content-Type-Options': 'nosniff' },
+    headers: { 'Content-Type': safeContentType(row.foto_mime ?? 'image/jpeg'), 'Cache-Control': 'private, max-age=2592000, immutable', 'X-Content-Type-Options': 'nosniff' },
   })
 })
 

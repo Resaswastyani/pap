@@ -6,6 +6,7 @@ import { logActivity } from '@/lib/marketing'
 import { notify } from '@/lib/notifications'
 import { canVerifyPayment, loadPayment, PAYMENT_JENIS, requirePayments } from '@/lib/orders'
 import { pushToUsers } from '@/lib/push'
+import { safeContentType, isInlineSafe } from '@/lib/security'
 
 type Ctx = { params: Promise<{ id: string }> }
 const paymentId = async (ctx: Ctx) => int((await ctx.params).id) ?? fail(404, 'Konfirmasi pembayaran tidak ditemukan.')
@@ -19,7 +20,7 @@ export const GET = handle(async (request: Request, ctx: Ctx) => {
     const [[row]] = await db.query<(RowDataPacket & { bukti: Buffer | null })[]>('SELECT bukti FROM payment_confirmations WHERE id = ?', [item.id])
     if (!row?.bukti) fail(404, 'Bukti tidak ada.')
     return new NextResponse(new Uint8Array(row.bukti!), {
-      headers: { 'Content-Type': item.bukti_mime ?? 'application/octet-stream', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(item.bukti_name ?? 'bukti')}`, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' },
+      headers: { 'Content-Type': safeContentType(item.bukti_mime), 'Content-Disposition': `${isInlineSafe(item.bukti_mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(item.bukti_name ?? 'bukti')}`, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' },
     })
   }
   return NextResponse.json({ item, canVerify: canVerifyPayment(user) })
