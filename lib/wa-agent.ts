@@ -47,6 +47,19 @@ export const BATAS_UKURAN_DEFAULT = `HD: lebar 10 - 70 cm, tebal 0,03 - 0,08 mm 
 PE: lebar 10 - 45 cm, tebal 0,03 - 0,08 mm (03 - 08); lebar sampai 60 cm bisa tetapi harus ganti dies
 PP: lebar 10 - 60 cm, tebal 0,02 - 0,07 mm (02 - 07)
 Di luar batas ini (custom lain) perlu trial dulu.`
+// Ketentuan pemesanan (minimal order, waktu pengerjaan, tabung klise) sebagai acuan jawaban AI; bisa diubah di Koneksi & pengaturan.
+export const INFO_PEMESANAN_DEFAULT = `- Pemesanan Polos dan Print umum minimal 25kg per ukuran
+- Estimasi waktu pengerjaan (polos dan print umum) 7-10 hari kerja
+- Estimasi waktu pengerjaan logo (repeat order) 7-10 hari kerja
+- Pemesanan logo HD jinjing minimal 40kg per ukuran (berlaku untuk customer baru atau repeat order)
+- Pemesanan logo PP hanger, PP roll dan PP kantong minimal 50kg per ukuran (berlaku untuk customer baru atau repeat order)
+- Estimasi waktu pengerjaan custom logo untuk pertama order -+ 21 hari kerja (include pembuatan tabung 14 hari dan cetak plastik 7 hari kerja)
+- Pengerjaan design logo customer baru akan di bantu sampai selesai
+- Pemesanan custom logo baru membutuhkan tabung klise dengan biaya pembuatan tabung sebesar 2 juta per 1 warna
+- Pemesanan custom logo (pertama order) minimal 100kg bisa mix HD dan PP sesuai ketentuan minimal order per bahan baku, yakni HD jinjing 40kg dan PP 50kg
+- Pemesanan custom logo (pertama order) dengan kuantiti order 300kg bisa mendapatkan free biaya tabung klise 1 warna
+- Pemesanan custom logo (pertama order) minimal 300kg tersebut bisa di mix HD dan PP sesuai ketentuan minimal order per bahan baku, yakni HD jinjing 40kg dan PP 50kg
+- Tabung klise di beli 1x di awal dan bisa digunakan seterusnya, baik dengan plastik HD maupun PP`
 export async function getSettings() {
   const [rows] = await db.query<Row[]>('SELECT k, v FROM wa_settings')
   const m = new Map(rows.map((r) => [String(r.k), r.v === null ? '' : String(r.v)]))
@@ -56,6 +69,7 @@ export async function getSettings() {
     bayar_ppn: m.get('bayar_ppn') ?? '',
     bayar_nonppn: m.get('bayar_nonppn') ?? m.get('info_pembayaran') ?? '',
     info_perusahaan: m.get('info_perusahaan') ?? '',
+    info_pemesanan: m.get('info_pemesanan') || INFO_PEMESANAN_DEFAULT, // kosong = kembali ke standar
     batas_ukuran: m.get('batas_ukuran') || BATAS_UKURAN_DEFAULT,
     produk_umum: m.get('produk_umum') ?? PRODUK_UMUM_DEFAULT, // kata kunci nama barang print umum (satu per baris)
     jam_kerja: m.get('jam_kerja') || JAM_KERJA_DEFAULT, // jam kerja kantor (WIB) untuk broadcast & jawaban di luar jam kerja
@@ -371,7 +385,7 @@ async function matchInvoice(nominal: number | null, customerId: number | null) {
 // ---------- Gemini ----------
 type AiResult = {
   label: WaLabel
-  nama?: string | null; perusahaan?: string | null
+  nama?: string | null; perusahaan?: string | null; alamat?: string | null
   janji_temu?: { tanggal_jam?: string | null; jenis?: 'visit' | 'janji_temu' | 'online' | null; keperluan?: string | null; alamat?: string | null } | null
   komplain?: { judul?: string | null; deskripsi?: string | null; kategori?: string | null; prioritas?: string | null; referensi?: string | null; produk?: string | null } | null
   order?: { nomor?: string | null; pertanyaan?: string | null; ringkasan?: string | null } | null
@@ -387,6 +401,19 @@ type AiResult = {
 const SYSTEM = (s: WaSettings, now: string) => `Anda adalah admin Marketing WhatsApp PT Pandawa Amerta Packindo (PAP), produsen kemasan plastik fleksibel: kantong / sheet PP, HD, PE, plastik roll, hanger, gusset, cetak logo (custom ukuran, ketebalan / micron, warna, potong & seal).
 Waktu sekarang (WIB): ${now}.
 Tugas: baca chat terbaru customer beserta lampirannya (gambar, PDF, dokumen, video, pesan suara, kontak) dan riwayat percakapan, lalu kembalikan JSON sesuai skema.
+
+SAPAAN AWAL & DATA KONTAK (lihat data_kontak di konteks):
+- Bila data_kontak.chat_pertama true (belum pernah ada balasan PAP): buka dengan salam sesuai waktu + terima kasih sudah menghubungi PT Pandawa Amerta Packindo, mis. "Selamat siang Kak, terima kasih sudah menghubungi PT Pandawa Amerta Packindo 🙏🏻".
+- Bila data_kontak.nama atau data_kontak.alamat masih null: tanyakan dengan sopan nama dan alamat (kota / alamat pengiriman) customer, cukup yang belum diketahui, mis. "Boleh kami tahu dengan Bapak/Ibu siapa dan alamatnya di mana ya?". Bila customer sudah bertanya sesuatu, tetap jawab singkat pertanyaannya lalu tanyakan nama & alamat di akhir.
+- Jangan menanyakan lagi bila sudah diketahui (data_kontak / riwayat), dan jangan menanyakan berulang di setiap pesan: bila sudah ditanyakan di balasan PAP sebelumnya tetapi belum dijawab, lanjutkan percakapan seperti biasa tanpa memaksa.
+- Bila customer menyebut nama / alamatnya: isi field nama (nama orang), perusahaan (nama usaha bila ada), alamat (alamat / kota yang disebut), lalu sapa dengan namanya.
+- Customer terdaftar (kontak.customer ada) tidak perlu ditanya alamat.
+
+INFORMASI PEMESANAN (acuan resmi untuk minimal order, waktu pengerjaan, tabung klise; jawab sesuai ini, jangan mengarang ketentuan lain):
+${s.info_pemesanan}
+- Pakai saat customer bertanya minimal order, lama pengerjaan, biaya / ketentuan tabung klise, atau pemesanan logo pertama kali. Sampaikan singkat poin yang relevan saja (bukan seluruh daftar).
+- Biaya tabung klise boleh disebut sesuai info ini; harga plastik tetap mengikuti aturan HARGA di bawah.
+- Bila jumlah yang diminta customer di bawah minimal order: sampaikan minimalnya dengan sopan dan tawarkan menyesuaikan jumlah.
 
 GAYA BALASAN (tiru cara tim PAP membalas di WhatsApp):
 - Seperti manusia, bukan robot / CS formal. Singkat: 1-3 kalimat pendek. Tanpa daftar poin, tanpa paragraf panjang, tanpa mengulang semua isi pesan customer.
@@ -439,7 +466,7 @@ const SCHEMA = {
   type: 'OBJECT',
   properties: {
     label: { type: 'STRING', enum: Object.keys(WA_LABELS) },
-    nama: { type: 'STRING', nullable: true }, perusahaan: { type: 'STRING', nullable: true },
+    nama: { type: 'STRING', nullable: true }, perusahaan: { type: 'STRING', nullable: true }, alamat: { type: 'STRING', nullable: true },
     janji_temu: { type: 'OBJECT', nullable: true, properties: { tanggal_jam: { type: 'STRING', nullable: true }, jenis: { type: 'STRING', nullable: true, enum: ['visit', 'janji_temu', 'online'] }, keperluan: { type: 'STRING', nullable: true }, alamat: { type: 'STRING', nullable: true } } },
     komplain: { type: 'OBJECT', nullable: true, properties: { judul: { type: 'STRING', nullable: true }, deskripsi: { type: 'STRING', nullable: true }, kategori: { type: 'STRING', nullable: true }, prioritas: { type: 'STRING', nullable: true }, referensi: { type: 'STRING', nullable: true }, produk: { type: 'STRING', nullable: true } } },
     order: { type: 'OBJECT', nullable: true, properties: { nomor: { type: 'STRING', nullable: true }, pertanyaan: { type: 'STRING', nullable: true }, ringkasan: { type: 'STRING', nullable: true } } },
@@ -560,7 +587,7 @@ export async function processInbound(contactId: number, messageId: number, retry
 
   await db.query('UPDATE wa_messages SET label = ?, ai_json = ? WHERE id = ?', [ai.label, JSON.stringify(ai).slice(0, 60000), messageId])
   // Label kontak mengikuti pesan masuk terbaru (pesan lama yang selesai diproses belakangan tidak menimpa)
-  await db.query("UPDATE wa_contacts SET label = IF(EXISTS (SELECT 1 FROM wa_messages x WHERE x.contact_id = ? AND x.arah = 'in' AND x.id > ?), label, ?), nama = COALESCE(nama, ?) WHERE id = ?", [contactId, messageId, ai.label, ai.nama?.slice(0, 150) || null, contactId])
+  await db.query("UPDATE wa_contacts SET label = IF(EXISTS (SELECT 1 FROM wa_messages x WHERE x.contact_id = ? AND x.arah = 'in' AND x.id > ?), label, ?), nama = COALESCE(nama, ?), alamat = COALESCE(alamat, ?) WHERE id = ?", [contactId, messageId, ai.label, ai.nama?.slice(0, 150) || null, ai.alamat?.slice(0, 500) || null, contactId])
   const who = contactName(c)
   const it = await itUsers()
 
@@ -707,6 +734,8 @@ async function aiInput(c: Row, m: Row) {
     : [[] as Row[]]
   const file = (h: Row) => (h.media_mime ? `[${h.media_nama || (String(h.media_mime).startsWith('image/') ? 'gambar' : 'lampiran')}]` : '')
   const context = {
+    // Nama (yang disebut customer / data customer & prospek, bukan nama profil WA) & alamat; null = belum diketahui, tanyakan di awal chat
+    data_kontak: { nama: c.nama || c.customer_name || c.prospect_name || null, alamat: c.alamat || (c.customer_id ? 'customer terdaftar' : null), chat_pertama: !history.some((h) => h.arah === 'out') },
     kontak: { nama: contactName(c), nomor: c.phone, customer: c.customer_name ?? null, prospek: c.prospect_name ?? null, sumber_utm: c.utm_source ?? null, nomor_pap: c.number_nama ?? null },
     data_accurate: await accurateContext(c.customer_id ? Number(c.customer_id) : null),
     penawaran_harga: await quotationContext(c),

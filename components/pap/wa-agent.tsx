@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { Bot, CalendarClock, GraduationCap, Pencil, Star, CreditCard, FileText, Link2, LogOut, Megaphone, MessageCircle, Paperclip, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, X } from 'lucide-react'
+import { Bot, CalendarClock, GraduationCap, Pencil, Star, CreditCard, FileText, Link2, LogOut, MapPin, Megaphone, MessageCircle, Paperclip, Pause, Play, Plus, QrCode, Search, Send, Settings, Ticket, X } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice } from './ui'
 import { ExampleDialog, TrainTab } from './wa-train'
@@ -69,7 +69,7 @@ export function WaAgentPage({ focusId }: { user: UserProfile; focusId?: number |
 type ContactRow = { id: number; number_id: number; number_nama: string; phone: string | null; nama: string | null; push_name: string | null; label: string | null; unread: number; ai_paused: boolean; opt_out: boolean; utm_source: string | null; utm_campaign: string | null; last_message_at: string | null; last_preview: string | null; customer_name: string | null; prospect_name: string | null }
 type Msg = { id: number; arah: 'in' | 'out'; sumber: string; teks: string | null; media_mime: string | null; media_nama: string | null; has_media: boolean; label: string | null; status: string | null; error: string | null; created_at: string; created_name: string | null; ai: Record<string, unknown> | null }
 type Detail = {
-  contact: { id: number; number_id: number; number_nama: string; number_phone: string | null; phone: string | null; nama: string | null; push_name: string | null; label: string | null; ai_paused: boolean; opt_out: boolean; customer_name: string | null; prospect_name: string | null; prospect_status: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null; utm_term: string | null; link_nama: string | null; display: string }
+  contact: { id: number; number_id: number; number_nama: string; number_phone: string | null; phone: string | null; nama: string | null; alamat: string | null; push_name: string | null; label: string | null; ai_paused: boolean; opt_out: boolean; customer_name: string | null; prospect_name: string | null; prospect_status: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null; utm_term: string | null; link_nama: string | null; display: string }
   messages: Msg[]; tickets: { id: number; nomor: string; jenis: string; judul: string; status: string; jadwal: string | null }[]
 }
 const nameOf = (c: ContactRow) => c.nama || c.customer_name || c.prospect_name || c.push_name || c.phone || 'Tanpa nama'
@@ -189,6 +189,7 @@ function ChatView({ id, onChanged, onClose }: { id: number; onChanged: () => voi
           <div>
             <b>{c.display}</b>
             <small>{[c.phone && `+${c.phone}`, `via ${c.number_nama}`, c.customer_name ? `Customer: ${c.customer_name}` : c.prospect_name ? `Prospek: ${c.prospect_name}` : null].filter(Boolean).join(' · ')}</small>
+            {c.alamat && <small className="pap-wa-utm"><MapPin className="pap-inline-icon" /> {c.alamat}</small>}
             {!!utm.length && <small className="pap-wa-utm"><Link2 className="pap-inline-icon" /> {c.link_nama ? `${c.link_nama} · ` : ''}{utm.join(' · ')}</small>}
           </div>
         </div>
@@ -381,7 +382,7 @@ function VerifyDialog({ p, onClose, onDone }: { p: PayRow; onClose: () => void; 
 // ---------- Koneksi & pengaturan ----------
 type NumberRow = WaNum & { connection: string; qr: string | null; me: { phone: string | null; name: string | null } | null }
 type NumbersRes = { configured: boolean; error: string | null; items: NumberRow[] }
-type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; batas_ukuran: string; produk_umum: string; jam_kerja: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
+type SettingsRes = { settings: { default_sales_id: number | null; bayar_ppn: string; bayar_nonppn: string; info_perusahaan: string; info_pemesanan: string; batas_ukuran: string; produk_umum: string; jam_kerja: string; broadcast_jeda_detik: number }; sales: { id: number; name: string }[]; ai: boolean }
 const CONN: Record<string, string> = { open: 'Tersambung', qr: 'Menunggu scan QR', connecting: 'Menyambungkan...', logged_out: 'Perangkat dilepas, scan QR baru', unreachable: 'Gateway tidak bisa dihubungi', off: 'Gateway belum dikonfigurasi', nonaktif: 'Nonaktif' }
 function Koneksi({ onNumbers }: { onNumbers: () => void }) {
   const [nums, setNums] = useState<NumbersRes | null>(null)
@@ -446,6 +447,10 @@ function Koneksi({ onNumbers }: { onNumbers: () => void }) {
             <Field label="Jam kerja kantor (WIB) — broadcast & sapa prospek hanya dikirim di jam ini; AI tetap membalas 24 jam" full>
               <textarea className="pap-input" rows={3} maxLength={300} value={form.jam_kerja} onChange={(e) => setForm({ ...form, jam_kerja: e.target.value })} placeholder={'1-5 09:00-17:00\n6 09:00-14:00'} />
               <small className="pap-hint">Satu baris per jadwal: hari (1 = Senin … 7 = Minggu) lalu jam. Contoh &quot;1-5 09:00-17:00&quot; = Senin–Jumat 09.00–17.00. Kosongkan lalu simpan untuk kembali ke standar.</small>
+            </Field>
+            <Field label="Informasi pemesanan — acuan AI (minimal order, waktu pengerjaan, tabung klise)" full>
+              <textarea className="pap-input" rows={8} maxLength={4000} value={form.info_pemesanan} onChange={(e) => setForm({ ...form, info_pemesanan: e.target.value })} />
+              <small className="pap-hint">AI menjawab pertanyaan minimal order, lama pengerjaan & biaya tabung klise sesuai teks ini. Kosongkan lalu simpan untuk kembali ke standar.</small>
             </Field>
             <Field label="Info perusahaan untuk jawaban AI (jam kerja, alamat, produk)" full><textarea className="pap-input" rows={3} maxLength={2000} value={form.info_perusahaan} onChange={(e) => setForm({ ...form, info_perusahaan: e.target.value })} /></Field>
             <div className="pap-inline-actions"><span className="pap-spacer" /><button type="button" className="pap-primary-button" disabled={busy} onClick={save}>{busy ? 'Menyimpan...' : 'Simpan pengaturan'}</button></div>
