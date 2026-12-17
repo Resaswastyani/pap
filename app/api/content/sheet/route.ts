@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import { canEditContent, requireContent } from '@/lib/content'
 import { existingKeys, importContentPlans, loadSheetSources, readContentSheet, removeSheetUrl, saveSheetUrl, type ContentSheetSource, type SheetPlan } from '@/lib/content-sheet'
-import { DriveError, driveAccount } from '@/lib/drive'
+import { DriveError, driveAccount, driveAccounts } from '@/lib/drive'
 
 export const maxDuration = 60
 
@@ -32,11 +32,12 @@ async function readAll() {
 export const GET = handle(async () => {
   const user = await requireUser()
   requireContent(user)
-  const account = await driveAccount()
+  // Semua akun Google terhubung (utama dulu): sheet dibaca dengan akun mana pun yang punya akses
+  const account = (await driveAccounts()).map((a) => a.email).join(', ') || null
   const { sheets, plans } = await readAll()
   const known = await existingKeys(plans.map((p) => p.key))
   return NextResponse.json({
-    url: sheets[0]?.url ?? '', sheets, account: account?.email ?? null, tabs: sheets.flatMap((s) => s.tabs), canEdit: canEditContent(user),
+    url: sheets[0]?.url ?? '', sheets, account, tabs: sheets.flatMap((s) => s.tabs), canEdit: canEditContent(user),
     plans: plans.map((p) => ({ ...p, baru: !known.has(p.key) })),
   })
 })

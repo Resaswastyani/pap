@@ -58,7 +58,7 @@ type DesignFile = {
   root_label: string; tahun: number | null; customer_name: string | null; customer_no: string | null
 }
 type Root = { id: number; label: string; kategori: 'logo' | 'cetak'; tahun: number | null; folder_id: string; aktif: number; last_error: string | null; files: number; last_scan: string | null; pending: number }
-type DesignResponse = { items: DesignFile[]; total: number; pageSize: number; months: string[]; roots: Root[]; drive: { enabled: boolean; mode: 'oauth' | 'service' | null; email: string | null; connectedAt: string | null; oauthReady: boolean }; canManage: boolean }
+type DesignResponse = { items: DesignFile[]; total: number; pageSize: number; months: string[]; roots: Root[]; drive: { enabled: boolean; mode: 'oauth' | 'service' | null; email: string | null; connectedAt: string | null; oauthReady: boolean; accounts?: { id: number; email: string; connectedAt: string | null }[] }; canManage: boolean }
 
 const ext = (name: string) => name.split('.').pop()?.toUpperCase() ?? ''
 const thumbUrl = (id: string, size = 400) => `/api/master/designs/${encodeURIComponent(id)}/thumb?s=${size}`
@@ -95,11 +95,15 @@ function DesignLibrary() {
     else if (result?.startsWith('error:')) setError(result.slice(6))
   }, [])
 
-  async function disconnect() {
-    if (!(await confirmDialog('Putuskan akun Google? Desain yang sudah tersinkron tetap ada, tetapi tidak diperbarui sampai akun dihubungkan lagi.'))) return
+  async function disconnect(id = 1, email = '') {
+    const others = (data?.drive.accounts ?? []).filter((a) => a.id !== id)
+    const text = others.length
+      ? `Putuskan akun Google ${email}? File yang hanya bisa dibuka akun ini tidak tersinkron lagi; file lain tetap memakai ${others.map((a) => a.email).join(', ')}.`
+      : 'Putuskan akun Google? Desain yang sudah tersinkron tetap ada, tetapi tidak diperbarui sampai akun dihubungkan lagi.'
+    if (!(await confirmDialog(text))) return
     try {
-      await api('/api/master/drive/oauth', { method: 'DELETE' })
-      setMessage('Akun Google diputuskan.')
+      await api('/api/master/drive/oauth', { method: 'DELETE', json: { id } })
+      setMessage(`Akun Google ${email} diputuskan.`)
       load()
     } catch (e) {
       setError((e as Error).message)
@@ -161,7 +165,7 @@ function DesignLibrary() {
       {data?.canManage && (
         <div className={`pap-drive-account ${data.drive.enabled ? 'on' : ''}`}>
           <div>
-            <strong>{data.drive.enabled ? `Terhubung: ${data.drive.email}` : 'Google Drive belum terhubung'}</strong>
+            <strong>{data.drive.enabled ? `Terhubung${(data.drive.accounts?.length ?? 0) > 1 ? ' (akun utama)' : ''}: ${data.drive.email}` : 'Google Drive belum terhubung'}</strong>
             <span>
               {data.drive.enabled
                 ? `${data.drive.mode === 'oauth' ? 'Akun Google' : 'Service account'}${data.drive.connectedAt ? ` · sejak ${formatDate(data.drive.connectedAt, true)}` : ''} · terakhir disinkron ${lastScan ? formatDate(lastScan, true) : 'belum pernah'}. Folder desain harus dibagikan ke akun ini.`
@@ -170,8 +174,22 @@ function DesignLibrary() {
                   : 'Isi GOOGLE_OAUTH_CLIENT_ID dan GOOGLE_OAUTH_CLIENT_SECRET di environment server (Vercel), lalu redeploy.'}
             </span>
           </div>
-          {data.drive.oauthReady && <a className={data.drive.enabled ? 'pap-btn' : 'pap-primary-button'} href="/api/master/drive/oauth">{data.drive.mode === 'oauth' ? 'Ganti akun' : 'Hubungkan akun Google'}</a>}
-          {data.drive.mode === 'oauth' && <button className="pap-btn danger" onClick={disconnect}>Putuskan</button>}
+          {data.drive.oauthReady && <a className={data.drive.enabled ? 'pap-btn' : 'pap-primary-button'} href="/api/master/drive/oauth">{data.drive.mode === 'oauth' ? 'Ganti akun utama' : 'Hubungkan akun Google'}</a>}
+          {data.drive.oauthReady && data.drive.mode === 'oauth' && <a className="pap-btn" href="/api/master/drive/oauth?tambah=1">Tambah akun Google lain</a>}
+          {data.drive.mode === 'oauth' && <button className="pap-btn danger" onClick={() => disconnect(1, data.drive.email ?? '')}>Putuskan</button>}
+        </div>
+      )}
+      {data?.canManage && (data.drive.accounts?.length ?? 0) > 1 && (
+        <div className="pap-drive-account on pap-drive-extra">
+          <div>
+            <strong>Akun Google tambahan</strong>
+            <span>Bila file / folder tidak bisa dibuka akun utama, SIMPAP otomatis memakai akun ini. Pindahkan file ke akun ini sambil jalan dengan membagikannya (Editor).</span>
+            <ul>
+              {data.drive.accounts!.filter((a) => a.id !== 1).map((a) => (
+                <li key={a.id}><b>{a.email}</b>{a.connectedAt && <small> · sejak {formatDate(a.connectedAt, true)}</small>} <button className="pap-link-button danger" onClick={() => disconnect(a.id, a.email)}>Putuskan</button></li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
       {message && <Notice kind="success" onClose={() => setMessage('')}>{message}</Notice>}

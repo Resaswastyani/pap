@@ -13,8 +13,9 @@ try { process.loadEnvFile(join(ROOT, '.env.local')) } catch { /* konfigurasi bis
 const DIR = join(ROOT, 'backups', 'produksi')
 const STATUS = join(ROOT, 'backups', 'status.json')
 const LOG = join(ROOT, 'backups', 'backup.log')
-const KEEP_ALL_DAYS = 7 // semua backup 2 jam disimpan 7 hari
-const KEEP_DAILY_DAYS = 7 // lebih dari 7 hari: dihapus (sama dengan KEEP_ALL_DAYS = tidak ada simpanan harian)
+// Bawaan: simpan 7 hari saja. Bisa diatur per laptop di .env.local: BACKUP_KEEP_ALL_DAYS, BACKUP_KEEP_DAILY_DAYS
+const KEEP_ALL_DAYS = Number(process.env.BACKUP_KEEP_ALL_DAYS) || 7 // semua backup 2 jam disimpan 7 hari
+const KEEP_DAILY_DAYS = Number(process.env.BACKUP_KEEP_DAILY_DAYS) || 7 // lebih dari ini dihapus (= KEEP_ALL_DAYS: tidak ada simpanan harian)
 const DAY = 24 * 60 * 60 * 1000
 
 const target = process.env.BACKUP_SSH_TARGET

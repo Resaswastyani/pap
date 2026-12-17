@@ -3,10 +3,13 @@ import type { RowDataPacket } from 'mysql2'
 import { db } from '@/lib/db'
 import { readXlsx } from '@/lib/xlsx-lite'
 
-// Google Drive (baca) + Google Sheets (tulis balik, lihat lib/sheet-write.ts), tanpa library tambahan. Dua cara akses (pilih salah satu):
+// Google Drive (baca) + Google Sheets (tulis balik, lihat lib/sheet-write.ts), tanpa library tambahan. Cara akses:
 // 1. Akun Google (OAuth): admin klik "Hubungkan akun Google" lalu login dengan akun yang menerima share folder
 //    (mis. resaarrazy@gmail.com). Env: GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET.
+//    Bisa lebih dari satu akun (drive_auth id 1 = akun utama, id 2.. = akun tambahan, mis. informasiteknologi1.igp@gmail.com).
 // 2. Service account: env GOOGLE_SERVICE_ACCOUNT_JSON; folder dibagikan ke client_email service account.
+// Setiap permintaan ke Google (googleFetch) memakai akun utama dulu; bila file tidak bisa diakses akun itu (403 / 404)
+// otomatis dicoba akun berikutnya, dan akun yang berhasil diingat per file. Jadi file bisa dipindah ke akun lain sambil jalan.
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly'
 // Edit spreadsheet (tulis balik Kalender Konten, Rekap Kerusakan, Jadwal Shift, Data Mesin, Lembar Perawatan)
@@ -48,32 +51,38 @@ function decrypt(value: string) {
   return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
 }
 
-type AuthRow = RowDataPacket & { email: string; refresh_token: string; connected_at: string; connected_name: string | null }
-async function storedAuth() {
-  const [[row]] = await db.query<AuthRow[]>(
-    'SELECT a.email, a.refresh_token, a.connected_at, u.name AS connected_name FROM drive_auth a LEFT JOIN users u ON u.id = a.connected_by WHERE a.id = 1',
+type AuthRow = RowDataPacket & { id: number; email: string; refresh_token: string; connected_at: string; connected_name: string | null }
+async function storedAuths() {
+  const [rows] = await db.query<AuthRow[]>(
+    'SELECT a.id, a.email, a.refresh_token, a.connected_at, u.name AS connected_name FROM drive_auth a LEFT JOIN users u ON u.id = a.connected_by ORDER BY a.id',
   )
-  return row ?? null
+  return rows
 }
 
-// Akun yang dipakai membaca Drive: akun Google (bila terhubung) diutamakan, lalu service account
-type DriveAccountInfo = { mode: 'oauth' | 'service'; email: string; connectedAt?: string; connectedBy?: string | null }
-const accountCache = globalThis as unknown as { papDriveAccount?: { value: DriveAccountInfo | null; exp: number } }
-export async function driveAccount(): Promise<DriveAccountInfo | null> {
-  if (accountCache.papDriveAccount && accountCache.papDriveAccount.exp > Date.now()) return accountCache.papDriveAccount.value
-  const value = await loadDriveAccount()
-  accountCache.papDriveAccount = { value, exp: Date.now() + 60_000 }
-  return value
-}
-async function loadDriveAccount(): Promise<DriveAccountInfo | null> {
+// Akun yang dipakai membaca Drive: akun Google (bila terhubung, utama dulu lalu tambahan), lalu service account
+type DriveAccountInfo = { key: string; id?: number; mode: 'oauth' | 'service'; email: string; connectedAt?: string; connectedBy?: string | null }
+const accountCache = globalThis as unknown as { papDriveAccounts?: { value: DriveAccountInfo[]; exp: number }; papDriveResource?: Map<string, string> }
+export async function driveAccounts(): Promise<DriveAccountInfo[]> {
+  if (accountCache.papDriveAccounts && accountCache.papDriveAccounts.exp > Date.now()) return accountCache.papDriveAccounts.value
+  const value: DriveAccountInfo[] = []
   if (oauthClient()) {
-    const auth = await storedAuth()
-    if (auth) return { mode: 'oauth', email: auth.email, connectedAt: auth.connected_at, connectedBy: auth.connected_name }
+    for (const a of await storedAuths()) value.push({ key: `oauth:${a.id}`, id: Number(a.id), mode: 'oauth', email: a.email, connectedAt: a.connected_at, connectedBy: a.connected_name })
   }
   const sa = serviceAccount()
-  return sa ? { mode: 'service', email: sa.client_email } : null
+  if (sa) value.push({ key: 'service', mode: 'service', email: sa.client_email })
+  accountCache.papDriveAccounts = { value, exp: Date.now() + 60_000 }
+  return value
+}
+// Akun utama (dipakai tampilan & pesan)
+export async function driveAccount(): Promise<DriveAccountInfo | null> {
+  return (await driveAccounts())[0] ?? null
 }
 export const driveEnabled = async () => !!(await driveAccount())
+function resetAccounts() {
+  accountCache.papDriveAccounts = undefined
+  accountCache.papDriveResource = undefined
+  globalForDrive.papDriveTokens = undefined
+}
 
 // ---- Alur "Hubungkan akun Google" ----
 export function driveAuthUrl(redirectUri: string, state: string) {
@@ -93,7 +102,7 @@ export function driveAuthUrl(redirectUri: string, state: string) {
   return url.toString()
 }
 
-export async function connectDriveAccount(code: string, redirectUri: string, userId: number) {
+export async function connectDriveAccount(code: string, redirectUri: string, userId: number, extra = false) {
   const client = oauthClient()
   if (!client) throw new Error('Login Google belum dikonfigurasi.')
   const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -108,47 +117,60 @@ export async function connectDriveAccount(code: string, redirectUri: string, use
   // id_token berisi email akun yang login
   const payload = JSON.parse(Buffer.from(String(json.id_token ?? '').split('.')[1] ?? '', 'base64url').toString('utf8') || '{}')
   const email = String(payload.email ?? 'akun Google')
+  // Akun tambahan: email yang sudah terhubung diperbarui saja; selain itu baris baru (id berikutnya). Akun utama = id 1.
+  const rows = await storedAuths()
+  const same = rows.find((r) => r.email.toLowerCase() === email.toLowerCase())
+  const id = extra ? (same?.id ?? (rows.length ? Math.max(...rows.map((r) => Number(r.id))) + 1 : 1)) : 1
+  if (!extra && same && Number(same.id) !== 1) await db.query('DELETE FROM drive_auth WHERE id = ?', [same.id])
   await db.query(
-    `INSERT INTO drive_auth (id, email, refresh_token, connected_by, connected_at) VALUES (1, ?, ?, ?, NOW())
+    `INSERT INTO drive_auth (id, email, refresh_token, connected_by, connected_at) VALUES (?, ?, ?, ?, NOW())
      ON DUPLICATE KEY UPDATE email = VALUES(email), refresh_token = VALUES(refresh_token), connected_by = VALUES(connected_by), connected_at = NOW()`,
-    [email, encrypt(json.refresh_token), userId],
+    [id, email, encrypt(json.refresh_token), userId],
   )
-  accountCache.papDriveAccount = undefined
-  globalForDrive.papDriveToken = { token: json.access_token, exp: Date.now() + Number(json.expires_in ?? 3600) * 1000, key: `oauth:${email}` }
+  resetAccounts()
   // Folder yang sebelumnya gagal (belum punya akses) dipindai ulang
   await db.query('UPDATE drive_roots SET last_error = NULL')
   await db.query('UPDATE drive_folders SET scanned_at = NULL WHERE depth = 0')
   return email
 }
 
-export async function disconnectDriveAccount() {
-  const auth = await storedAuth()
-  await db.query('DELETE FROM drive_auth WHERE id = 1')
-  accountCache.papDriveAccount = undefined
-  globalForDrive.papDriveToken = undefined
+// Putuskan satu akun (default akun utama). Akun utama dilepas: akun tambahan pertama menjadi akun utama.
+export async function disconnectDriveAccount(id = 1) {
+  const auth = (await storedAuths()).find((r) => Number(r.id) === id)
+  await db.query('DELETE FROM drive_auth WHERE id = ?', [id])
+  if (id === 1) await db.query('UPDATE drive_auth SET id = 1 ORDER BY id LIMIT 1')
+  resetAccounts()
   // Cabut izin di sisi Google juga (abaikan bila gagal)
-  if (auth) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decrypt(auth.refresh_token))}`, { method: 'POST' }).catch(() => {})
+  if (auth) {
+    try {
+      await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decrypt(auth.refresh_token))}`, { method: 'POST' })
+    } catch {
+      // abaikan
+    }
+  }
 }
 
 const b64url = (value: string | Buffer) => Buffer.from(value).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
-const globalForDrive = globalThis as unknown as { papDriveToken?: { token: string; exp: number; key: string } }
+const globalForDrive = globalThis as unknown as { papDriveTokens?: Map<string, { token: string; exp: number }> }
 
-// Token akses Google (dipakai juga oleh lib/sheet-write.ts)
+// Token akses Google akun utama (dipakai lib/it-status.ts)
 export async function googleAccessToken() {
   return accessToken()
 }
-
-async function accessToken() {
-  const account = await driveAccount()
+async function accessToken(accountKey?: string) {
+  const accounts = await driveAccounts()
+  const account = accountKey ? accounts.find((a) => a.key === accountKey) : accounts[0]
   if (!account) throw new Error('Google Drive belum terhubung.')
-  const key = `${account.mode}:${account.email}`
-  const cached = globalForDrive.papDriveToken
-  if (cached && cached.key === key && cached.exp > Date.now() + 60_000) return cached.token
+  const key = account.key
+  globalForDrive.papDriveTokens ??= new Map()
+  const cached = globalForDrive.papDriveTokens.get(key)
+  if (cached && cached.exp > Date.now() + 60_000) return cached.token
 
   let body: URLSearchParams
   if (account.mode === 'oauth') {
     const client = oauthClient()!
-    const auth = (await storedAuth())!
+    const auth = (await storedAuths()).find((r) => Number(r.id) === account.id)
+    if (!auth) throw new Error('Akun Google tidak ditemukan. Hubungkan ulang di Master Data.')
     let refresh: string
     try {
       refresh = decrypt(auth.refresh_token)
@@ -178,8 +200,55 @@ async function accessToken() {
     }
     throw new Error(`Login Google gagal: ${json.error_description ?? json.error ?? res.status}`)
   }
-  globalForDrive.papDriveToken = { token: json.access_token, exp: Date.now() + Number(json.expires_in ?? 3600) * 1000, key }
+  globalForDrive.papDriveTokens.set(key, { token: json.access_token, exp: Date.now() + Number(json.expires_in ?? 3600) * 1000 })
   return json.access_token as string
+}
+
+// ID file / folder / spreadsheet dari URL Google API (untuk mengingat akun yang punya akses)
+function resourceOf(url: string) {
+  const u = decodeURIComponent(url)
+  return u.match(/\/(?:files|spreadsheets)\/([a-zA-Z0-9_-]{20,})/)?.[1] ?? u.match(/'([a-zA-Z0-9_-]{20,})' in parents/)?.[1] ?? null
+}
+// Salinan / file turunan memakai akun yang sama dengan file asalnya
+export function rememberGoogleResource(id: string, sameAs: string) {
+  const acc = accountCache.papDriveResource?.get(sameAs)
+  if (acc) accountCache.papDriveResource!.set(id, acc)
+}
+// Ditolak karena izin aplikasi / API mati / kuota: tidak dicoba dengan akun lain
+const NOT_ACCESS = /insufficient|scope|SERVICE_DISABLED|has not been used|is disabled|rateLimit|quota/i
+
+// Permintaan ke Google dengan akun yang punya akses ke file tersebut (akun utama dulu, lalu akun tambahan)
+export async function googleFetch(url: string | URL, init: RequestInit = {}, resource?: string | null) {
+  const accounts = await driveAccounts()
+  if (!accounts.length) throw new Error('Google Drive belum terhubung.')
+  const res0 = resource ?? resourceOf(String(url))
+  accountCache.papDriveResource ??= new Map()
+  const known = res0 ? accountCache.papDriveResource.get(res0) : undefined
+  const order = known ? [...accounts.filter((a) => a.key === known), ...accounts.filter((a) => a.key !== known)] : accounts
+  let last: Response | null = null
+  let tokenError: Error | null = null
+  for (const [i, acc] of order.entries()) {
+    let token: string
+    try {
+      token = await accessToken(acc.key)
+    } catch (e) {
+      tokenError ??= e as Error
+      continue
+    }
+    const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
+    const more = i < order.length - 1
+    if ((res.status === 403 || res.status === 404) && more) {
+      const text = await res.clone().text().catch(() => '')
+      if (!NOT_ACCESS.test(text)) {
+        last = res
+        continue
+      }
+    }
+    if (res.ok && res0) accountCache.papDriveResource.set(res0, acc.key)
+    return res
+  }
+  if (last) return last
+  throw tokenError ?? new Error('Google Drive belum terhubung.')
 }
 
 export class DriveError extends Error {
@@ -191,7 +260,7 @@ export class DriveError extends Error {
 async function driveGet<T>(path: string, params: Record<string, string> = {}) {
   const url = new URL(`https://www.googleapis.com/drive/v3/${path}`)
   for (const [k, v] of Object.entries({ supportsAllDrives: 'true', ...params })) url.searchParams.set(k, v)
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${await accessToken()}` } })
+  const res = await googleFetch(url)
   const json = await res.json().catch(() => ({}))
   if (!res.ok) throw new DriveError(res.status, json.error?.message ?? `Google Drive error ${res.status}`)
   return json as T
@@ -225,7 +294,7 @@ async function listChildren(folderId: string) {
 export async function fetchThumbnail(fileId: string, size: number) {
   const meta = await driveGet<{ thumbnailLink?: string }>(`files/${encodeURIComponent(fileId)}`, { fields: 'thumbnailLink' })
   if (!meta.thumbnailLink) return null
-  const res = await fetch(meta.thumbnailLink.replace(/=s\d+$/, `=s${size}`), { headers: { Authorization: `Bearer ${await accessToken()}` } })
+  const res = await googleFetch(meta.thumbnailLink.replace(/=s\d+$/, `=s${size}`), {}, fileId)
   if (!res.ok) return null
   return { data: Buffer.from(await res.arrayBuffer()), type: res.headers.get('content-type') ?? 'image/jpeg' }
 }
@@ -411,33 +480,31 @@ export function spreadsheetId(urlOrId: string) {
 // Semua tab beserta isinya. Sheets API dipakai bila aktif di project Google (teks seperti tampil di sheet);
 // bila tidak aktif: ekspor XLSX lewat Drive API (semua tab, tanggal berupa angka seri Excel).
 export async function readSpreadsheet(id: string): Promise<SheetTab[]> {
-  const headers = { Authorization: `Bearer ${await accessToken()}` }
-  const meta = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}?fields=sheets.properties(title,hidden)`, { headers })
+  const meta = await googleFetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}?fields=sheets.properties(title,hidden)`)
   if (meta.ok) {
     const titles = ((await meta.json()).sheets as { properties: { title: string; hidden?: boolean } }[]).filter((s) => !s.properties.hidden).map((s) => s.properties.title)
     if (!titles.length) return []
     const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}/values:batchGet`)
     for (const t of titles) url.searchParams.append('ranges', `'${t.replace(/'/g, "''")}'`)
-    const res = await fetch(url, { headers })
+    const res = await googleFetch(url, {}, id)
     const json = await res.json().catch(() => ({}))
     if (!res.ok) throw new DriveError(res.status, json.error?.message ?? `Google Sheets error ${res.status}`)
     return titles.map((title, i) => ({ title, rows: ((json.valueRanges?.[i]?.values ?? []) as unknown[][]).map((r) => r.map((c) => String(c ?? ''))) }))
   }
-  return readXlsx(await downloadSpreadsheetXlsx(id, headers))
+  return readXlsx(await downloadSpreadsheetXlsx(id))
 }
 
 // File XLSX spreadsheet (berisi juga gambar yang ditempel di sel): Google Sheet diekspor, file Excel di Drive diunduh apa adanya
-export async function downloadSpreadsheetXlsx(id: string, headers?: Record<string, string>): Promise<Buffer> {
-  headers ??= { Authorization: `Bearer ${await accessToken()}` }
+export async function downloadSpreadsheetXlsx(id: string): Promise<Buffer> {
   const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(xlsx)}`, { headers })
+  const res = await googleFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(xlsx)}`)
   if (!res.ok) {
     // File Excel (.xlsx) yang diunggah ke Drive bukan Google Sheet sehingga tidak bisa diekspor: unduh file aslinya
-    const media = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { headers })
+    const media = await googleFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`)
     if (media.ok) return Buffer.from(await media.arrayBuffer())
     const j = await res.json().catch(() => ({}))
     throw new DriveError(res.status, res.status === 404 || res.status === 403
-      ? 'Spreadsheet tidak ditemukan atau belum dibagikan ke akun Google yang terhubung. Bagikan spreadsheet ke akun tersebut (Viewer).'
+      ? 'Spreadsheet tidak ditemukan atau belum dibagikan ke akun Google yang terhubung. Bagikan spreadsheet ke salah satu akun tersebut (Viewer).'
       : j.error?.message ?? `Google Drive error ${res.status}`)
   }
   return Buffer.from(await res.arrayBuffer())
@@ -445,11 +512,10 @@ export async function downloadSpreadsheetXlsx(id: string, headers?: Record<strin
 
 // Isi file sebagai PDF: Google Slides/Docs/Sheets diekspor, PDF diunduh apa adanya (dipakai preview materi Training)
 export async function drivePdf(fileId: string, mime: string | null) {
-  const headers = { Authorization: `Bearer ${await accessToken()}` }
   const id = encodeURIComponent(fileId)
   const res = mime?.startsWith('application/vnd.google-apps.')
-    ? await fetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=application/pdf`, { headers })
-    : await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers })
+    ? await googleFetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=application/pdf`)
+    : await googleFetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`)
   if (!res.ok) {
     const json = await res.json().catch(() => ({}))
     const tooBig = json.error?.errors?.[0]?.reason === 'exportSizeLimitExceeded'
