@@ -4139,3 +4139,9 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 .pap-sec-ua { max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pap-sec-card .pap-empty svg { width:18px; height:18px; vertical-align:-4px; margin-right:6px; color:#16a34a; }
 @media (max-width:640px) { .pap-sec-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); padding:0 14px 14px; gap:8px; } .pap-sec-chip { padding:10px 11px; } .pap-sec-chip strong { font-size:19px; } .pap-sec-card > .pap-notice { margin:0 14px 12px; } .pap-sec-detail, .pap-sec-ua { max-width:none; } }
+
+/* Kalender Konten: sheet per tahun di dialog Sinkron Google Sheet */
+.pap-content-year-sheet { margin-top:6px; flex-wrap:nowrap; }
+.pap-content-year-sheet > strong { min-width:44px; font-size:13px; }
+.pap-content-year-sheet .pap-input { flex:1; min-width:0; }
+.pap-content-year-sheet .pap-year-input { flex:none; width:90px; }
