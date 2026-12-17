@@ -14,7 +14,7 @@ const DIR = join(ROOT, 'backups', 'produksi')
 const STATUS = join(ROOT, 'backups', 'status.json')
 const LOG = join(ROOT, 'backups', 'backup.log')
 const KEEP_ALL_DAYS = 7 // semua backup 2 jam disimpan 7 hari
-const KEEP_DAILY_DAYS = 30 // setelah itu 1 backup per hari disimpan sampai 30 hari
+const KEEP_DAILY_DAYS = 7 // lebih dari 7 hari: dihapus (sama dengan KEEP_ALL_DAYS = tidak ada simpanan harian)
 const DAY = 24 * 60 * 60 * 1000
 
 const target = process.env.BACKUP_SSH_TARGET
