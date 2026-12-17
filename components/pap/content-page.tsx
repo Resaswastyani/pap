@@ -307,7 +307,7 @@ function SheetSync({ onClose, onImported }: { onClose: () => void; onImported: (
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   // Sheet khusus per tahun (mis. jadwal konten 2027)
-  const [newYear, setNewYear] = useState(String(new Date().getFullYear() + 1))
+  const [newYear, setNewYear] = useState(() => String(new Date().getFullYear() + 1))
   const [newUrl, setNewUrl] = useState('')
   const preview = useCallback(async () => {
     setLoading(true)
