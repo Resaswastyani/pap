@@ -174,7 +174,9 @@ function DesignLibrary() {
                   : 'Isi GOOGLE_OAUTH_CLIENT_ID dan GOOGLE_OAUTH_CLIENT_SECRET di environment server (Vercel), lalu redeploy.'}
             </span>
           </div>
+          {/* aislop-ignore-next-line next/no-html-link-for-pages -- ke route API OAuth (redirect ke Google), bukan halaman Next.js */}
           {data.drive.oauthReady && <a className={data.drive.enabled ? 'pap-btn' : 'pap-primary-button'} href="/api/master/drive/oauth">{data.drive.mode === 'oauth' ? 'Ganti akun utama' : 'Hubungkan akun Google'}</a>}
+          {/* aislop-ignore-next-line next/no-html-link-for-pages -- ke route API OAuth (redirect ke Google), bukan halaman Next.js */}
           {data.drive.oauthReady && data.drive.mode === 'oauth' && <a className="pap-btn" href="/api/master/drive/oauth?tambah=1">Tambah akun Google lain</a>}
           {data.drive.mode === 'oauth' && <button className="pap-btn danger" onClick={() => disconnect(1, data.drive.email ?? '')}>Putuskan</button>}
         </div>

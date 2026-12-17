@@ -61,6 +61,7 @@ async function storedAuths() {
 
 // Akun yang dipakai membaca Drive: akun Google (bila terhubung, utama dulu lalu tambahan), lalu service account
 type DriveAccountInfo = { key: string; id?: number; mode: 'oauth' | 'service'; email: string; connectedAt?: string; connectedBy?: string | null }
+// aislop-ignore-next-line ai-slop/double-type-assertion -- cache modul di globalThis (tetap hidup antar hot-reload), pola standar Next.js
 const accountCache = globalThis as unknown as { papDriveAccounts?: { value: DriveAccountInfo[]; exp: number }; papDriveResource?: Map<string, string> }
 export async function driveAccounts(): Promise<DriveAccountInfo[]> {
   if (accountCache.papDriveAccounts && accountCache.papDriveAccounts.exp > Date.now()) return accountCache.papDriveAccounts.value
@@ -151,6 +152,7 @@ export async function disconnectDriveAccount(id = 1) {
 }
 
 const b64url = (value: string | Buffer) => Buffer.from(value).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+// aislop-ignore-next-line ai-slop/double-type-assertion -- cache modul di globalThis (tetap hidup antar hot-reload), pola standar Next.js
 const globalForDrive = globalThis as unknown as { papDriveTokens?: Map<string, { token: string; exp: number }> }
 
 // Token akses Google akun utama (dipakai lib/it-status.ts)
