@@ -4,9 +4,12 @@ import { insertLog } from '@/lib/activity'
 import { createSession } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { checkCaptcha } from '@/lib/recaptcha'
+import { originError } from '@/lib/security'
 import { findUserByEmail, toProfile } from '@/lib/users'
 
 export async function POST(request: Request) {
+  const blocked = originError(request)
+  if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
   const body = await request.json().catch(() => null)
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   const password = typeof body?.password === 'string' ? body.password : ''

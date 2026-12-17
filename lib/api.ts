@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { setActivityActor, withActivity } from '@/lib/activity'
 import type { PermissionCode } from '@/lib/permissions'
+import { originError } from '@/lib/security'
 import { can, clearProfileCache, getCurrentUser, type UserProfile } from '@/lib/users'
 
 export class ApiError extends Error {
@@ -44,6 +45,9 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
   return async (...args: A) => withActivity(args[0] instanceof Request ? args[0] : null, async () => {
     const started = Date.now()
     try {
+      // Anti-CSRF: perubahan data hanya dari halaman situs ini sendiri (lihat lib/security.ts)
+      const blocked = args[0] instanceof Request ? originError(args[0]) : null
+      if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
       // Matriks Menu x Aksi: tambah / ubah / hapus yang dicabut untuk role user ditolak di sini untuk semua modul
       if (args[0] instanceof Request && args[0].method !== 'GET') await checkMenuAction(args[0])
       return await fn(...args)

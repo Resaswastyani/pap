@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, readJson, requireUser } from '@/lib/api'
 import { getQris, isRekening, REKENING, requireWaAgent, saveQris, type Rekening } from '@/lib/wa-agent'
+import { safeContentType } from '@/lib/security'
 
 type Ctx = { params: Promise<{ jenis: string }> }
 const MAX = 3 * 1024 * 1024
@@ -16,7 +17,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   requireWaAgent(user)
   const q = await getQris(await jenisOf(ctx))
   if (!q) fail(404, 'QRIS belum diunggah.')
-  return new Response(new Uint8Array(Buffer.from(q!.base64, 'base64')), { headers: { 'content-type': q!.mime, 'cache-control': 'private, no-cache' } })
+  return new Response(new Uint8Array(Buffer.from(q!.base64, 'base64')), { headers: { 'content-type': safeContentType(q!.mime), 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache' } })
 })
 
 // Unggah / ganti QRIS: { mime, base64 } (JPG / PNG / WEBP, maks 3 MB)

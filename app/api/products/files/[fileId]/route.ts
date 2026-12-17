@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { fail, handle, int, requireUser } from '@/lib/api'
 import { canManageProduct, canViewProducts, requireMenu } from '@/lib/customers'
 import { db } from '@/lib/db'
+import { safeContentType, isInlineSafe } from '@/lib/security'
 
 type Ctx = { params: Promise<{ fileId: string }> }
 type FileRow = RowDataPacket & { id: number; product_id: number; name: string; mime: string; size: number; data: Buffer }
@@ -17,9 +18,9 @@ export const GET = handle(async (request: Request, ctx: Ctx) => {
   const download = new URL(request.url).searchParams.get('download') === '1'
   return new NextResponse(new Uint8Array(file.data), {
     headers: {
-      'Content-Type': file.mime,
+      'Content-Type': safeContentType(file.mime),
       'Content-Length': String(file.size),
-      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      'Content-Disposition': `${download || !isInlineSafe(file.mime) ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
       // Isi file per id tidak pernah berubah: simpan di cache browser agar dibuka ulang tanpa unduh lagi
       'Cache-Control': 'private, max-age=2592000, immutable',
       'X-Content-Type-Options': 'nosniff',
