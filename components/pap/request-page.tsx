@@ -606,16 +606,16 @@ export function DesignPage({ user, focusId }: { user: UserProfile; focusId?: num
       <div className="pap-table-card">
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         <div className="pap-table-wrap">
-          <table>
-            <thead><tr><th>Nomor</th><th>Desain</th><th>Untuk</th><th>Sales</th><th>Desainer</th><th>Deadline</th><th>Status</th><th className="pap-actions-col">Aksi</th></tr></thead>
+          <table className="pap-design-table">
+            <thead><tr><th>Nomor</th><th>Desain</th><th>Untuk</th><th>Sales</th><th className="pap-dsn-desainer">Desainer</th><th>Deadline</th><th>Status</th><th className="pap-actions-col">Aksi</th></tr></thead>
             <tbody>
               {paged.items.map((d) => (
                 <tr key={d.id} className="pap-row-link" onClick={() => setDetailId(d.id)}>
                   <td><div className="pap-cell-title">{d.nomor}</div>{d.revisi_ke > 0 && <div className="pap-cell-sub">Revisi {d.revisi_ke}</div>}</td>
-                  <td><div className="pap-cell-title">{d.judul}<FreshBadge item={d} /> <span className={`pap-chip ${d.kategori === 'konten' ? 'konten' : ''}`}>{d.kategori === 'konten' ? `Konten ${d.jenis_konten ?? ''}` : 'Klise'}</span></div><div className="pap-cell-sub">{[d.jenis, d.ukuran, d.design_count ? `${d.design_count} file desain` : null].filter(Boolean).join(' · ')}</div></td>
-                  <td>{d.target_name ?? (d.kategori === 'konten' ? 'Marketing Digital' : '—')}</td>
+                  <td className="pap-dsn-judul"><div className="pap-cell-title">{d.judul}<FreshBadge item={d} /> <span className={`pap-chip ${d.kategori === 'konten' ? 'konten' : ''}`}>{d.kategori === 'konten' ? `Konten ${d.jenis_konten ?? ''}` : 'Klise'}</span></div><div className="pap-cell-sub">{[d.jenis, d.ukuran, d.design_count ? `${d.design_count} file desain` : null].filter(Boolean).join(' · ')}</div><div className="pap-cell-sub pap-dsn-desainer-sub">Desainer: {d.designer_name ?? 'belum diambil'}</div></td>
+                  <td className="pap-dsn-untuk">{d.target_name ?? (d.kategori === 'konten' ? 'Marketing Digital' : '—')}</td>
                   <td>{d.requested_name}<div className="pap-cell-sub">{formatDate(d.created_at)}</div></td>
-                  <td>{d.designer_name ?? <span className="pap-muted">Belum diambil</span>}</td>
+                  <td className="pap-dsn-desainer">{d.designer_name ?? <span className="pap-muted">Belum diambil</span>}</td>
                   <td className={d.deadline && d.deadline < new Date().toISOString().slice(0, 10) && !['disetujui', 'batal'].includes(d.status) ? 'pap-followup overdue' : ''}>{formatDate(d.deadline)}</td>
                   <td><Badge tone={DESIGN_TONE[d.status]} label={DESIGN_LABEL[d.status]} /></td>
                   <td className="pap-actions-cell"><RowActions label={`${d.nomor} ${d.judul}`} onView={() => setDetailId(d.id)} onDelete={d.can_delete ? () => removeDesign(d) : undefined} /></td>
