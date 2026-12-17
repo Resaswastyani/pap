@@ -4195,3 +4195,7 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 .pap-content-year-sheet > strong { min-width:44px; font-size:13px; }
 .pap-content-year-sheet .pap-input { flex:1; min-width:0; }
 .pap-content-year-sheet .pap-year-input { flex:none; width:90px; }
+
+/* Master Data: akun Google tambahan */
+.pap-drive-extra ul { margin:6px 0 0; padding:0; list-style:none; display:grid; gap:4px; font-size:12.5px; }
+.pap-drive-extra li .pap-link-button { margin-left:6px; font-size:12px; }

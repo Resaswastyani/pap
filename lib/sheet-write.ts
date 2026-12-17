@@ -7,7 +7,7 @@
 // (cocok dengan data lama) agar tidak menimpa baris lain bila sheet sudah bergeser. Kegagalan dikembalikan sebagai
 // pesan peringatan (data di SIMPAP tetap tersimpan).
 import { fail } from '@/lib/api'
-import { driveFileId, googleAccessToken, spreadsheetId } from '@/lib/drive'
+import { driveFileId, googleFetch, rememberGoogleResource, spreadsheetId } from '@/lib/drive'
 import { readXlsx } from '@/lib/xlsx-lite'
 
 export class SheetWriteError extends Error {}
@@ -28,10 +28,8 @@ export function colLetter(index: number) {
 }
 
 async function call<T = Record<string, unknown>>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await googleAccessToken().catch((e: Error) => {
-    throw new SheetWriteError(e.message)
-  })
-  const res = await fetch(`${API}/${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } })
+  const res = await googleFetch(`${API}/${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) } })
+    .catch((e: Error) => { throw new SheetWriteError(e.message) })
   const json = await res.json().catch(() => ({}))
   if (!res.ok) {
     const msg = String(json.error?.message ?? `Google Sheets error ${res.status}`)
@@ -67,8 +65,8 @@ export type Workbook = { sheet: Sheet; excel: boolean; readonly: boolean; name: 
 export const READONLY_EXCEL = 'File Excel ber-makro (.xlsm) hanya dibaca oleh SIMPAP; perubahan di SIMPAP tidak ditulis ke file ini. Agar dua arah, simpan sebagai .xlsx atau Google Spreadsheet di Drive lalu ganti link-nya.'
 
 async function driveCall(path: string, init: RequestInit = {}, raw = false) {
-  const token = await googleAccessToken().catch((e: Error) => { throw new SheetWriteError(e.message) })
-  const res = await fetch(path.startsWith('http') ? path : `${DRIVE}/${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) } })
+  const res = await googleFetch(path.startsWith('http') ? path : `${DRIVE}/${path}`, init)
+    .catch((e: Error) => { throw new SheetWriteError(e.message) })
   if (!res.ok) {
     const json = await res.json().catch(() => ({}))
     const msg = String(json.error?.message ?? `Google Drive error ${res.status}`)
@@ -116,6 +114,8 @@ export async function openWorkbook(url: string): Promise<Workbook> {
   const copy = await driveCall(`${encodeURIComponent(info.id)}/copy?supportsAllDrives=true&fields=id`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `[SIMPAP sementara] ${info.name}`, mimeType: GSHEET }),
   }) as { id: string }
+  // Salinan sementara milik akun yang sama dengan file aslinya
+  rememberGoogleResource(copy.id, info.id)
   const drop = () => driveCall(`${encodeURIComponent(copy.id)}?supportsAllDrives=true`, { method: 'DELETE' }, true).catch(() => {})
   try {
     const sheet = await openSheet(copy.id)

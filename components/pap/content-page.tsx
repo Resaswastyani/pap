@@ -381,7 +381,7 @@ function SheetSync({ onClose, onImported }: { onClose: () => void; onImported: (
   return (
     <Modal
       title="Sinkron dari Google Sheet"
-      subtitle={data?.account ? `Dibaca dengan akun Google ${data.account} (sama dengan Master Data > Logo & Desain)` : 'Memakai akun Google yang terhubung di Master Data > Logo & Desain'}
+      subtitle={data?.account ? `Dibaca dengan akun Google ${data.account} (Master Data > Logo & Desain)` : 'Memakai akun Google yang terhubung di Master Data > Logo & Desain'}
       wide
       onClose={onClose}
       footer={<><button className="pap-btn" disabled={loading || busy} onClick={preview}><RefreshCw /> Muat ulang</button><span className="pap-spacer" /><button className="pap-btn" onClick={onClose}>Tutup</button>{canEdit && <button className="pap-primary-button" disabled={busy || loading || !data?.plans.length} onClick={importAll}>{busy ? 'Menyinkron...' : `Impor ${data?.plans.length ?? 0} konten`}</button>}</>}
@@ -419,7 +419,7 @@ function SheetSync({ onClose, onImported }: { onClose: () => void; onImported: (
           {(data.sheets ?? [{ year: null, url: data.url, id: '', tabs: data.tabs, error: null, count: data.plans.length }]).map((sh) => (
             <section key={sh.year ?? 'utama'} className="pap-detail-section">
               <h3>{sh.year === null ? 'Sheet utama' : `Sheet ${sh.year}`}{!sh.error && ` · ${sh.count} konten`}</h3>
-              {sh.error && <Notice>{`Tidak bisa dibaca: ${sh.error} Bagikan spreadsheet ini ke akun Google ${data.account ?? 'yang terhubung'} lalu klik Muat ulang.`}</Notice>}
+              {sh.error && <Notice>{`Tidak bisa dibaca: ${sh.error} Bagikan spreadsheet ini ke salah satu akun Google ${data.account ?? 'yang terhubung'} lalu klik Muat ulang.`}</Notice>}
               {sh.tabs.map((t) => (
                 <div key={t.title} className="pap-inline-panel">
                   <strong>Tab “{t.title}”: {t.header ? `${t.rows} baris konten${t.skipped ? `, ${t.skipped} dilewati (tanpa tanggal / judul)` : ''}` : 'tidak ada kolom tanggal & judul, dilewati'}</strong>

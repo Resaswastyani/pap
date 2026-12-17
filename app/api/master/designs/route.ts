@@ -2,7 +2,7 @@ import type { RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { handle, int, requireUser, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { driveAccount, driveStatus, oauthConfigured } from '@/lib/drive'
+import { driveAccount, driveAccounts, driveStatus, oauthConfigured } from '@/lib/drive'
 import { canManageMaster, DESIGN_KIND_SQL, requireMaster } from '@/lib/master'
 
 const PAGE_SIZE = 60
@@ -65,7 +65,9 @@ export const GET = handle(async (request: Request) => {
     drive: await (async () => {
       const account = await driveAccount()
       const admin = canManageMaster(user)
-      return { enabled: !!account, mode: account?.mode ?? null, email: admin ? account?.email ?? null : null, connectedAt: admin ? account?.connectedAt ?? null : null, oauthReady: admin && oauthConfigured() }
+      // Semua akun Google yang terhubung (utama dulu); SIMPAP memakai akun berikutnya bila file tidak bisa diakses akun utama
+      const accounts = admin ? (await driveAccounts()).filter((a) => a.mode === 'oauth').map((a) => ({ id: a.id!, email: a.email, connectedAt: a.connectedAt ?? null })) : []
+      return { enabled: !!account, mode: account?.mode ?? null, email: admin ? account?.email ?? null : null, connectedAt: admin ? account?.connectedAt ?? null : null, oauthReady: admin && oauthConfigured(), accounts }
     })(),
     canManage: canManageMaster(user),
   })
