@@ -4100,6 +4100,15 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 .pap-table-wrap td .pap-cell-title .pap-fresh { flex:none; }
 /* Request Sample: nama produk mengalir biasa, label Baru ikut di ujung teks */
 .pap-req-produk .pap-cell-title { display:block; line-height:1.4; }
+/* Request Sample: kolom Nomor selebar isinya (bukan 240px seperti kolom nama), Untuk boleh turun baris,
+   jarak tepi sel lebih rapat, agar kolom Status tidak terpotong di laptop */
+@media (min-width:801px) {
+  .pap-table-wrap .pap-sample-table td:has(> .pap-cell-title):first-child { min-width:0; width:1%; white-space:nowrap; }
+  .pap-table-wrap .pap-sample-table th, .pap-table-wrap .pap-sample-table td { padding-left:12px; padding-right:12px; }
+  .pap-table-wrap .pap-sample-table th:first-child, .pap-table-wrap .pap-sample-table td:first-child { padding-left:20px; }
+  .pap-table-wrap .pap-sample-table th:last-child, .pap-table-wrap .pap-sample-table td:last-child { padding-right:20px; }
+  .pap-sample-table td.pap-sample-untuk { min-width:110px; max-width:190px; white-space:normal; overflow-wrap:anywhere; }
+}
 .pap-req-produk .pap-cell-title .pap-fresh { display:inline-flex; margin-left:6px; }
 
 /* Pajak: tombol unduh XML / Excel / PDF jadi satu grup menyatu */
