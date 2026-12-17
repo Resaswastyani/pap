@@ -288,9 +288,11 @@ function ContentBank() {
 }
 
 // ---------------- Sinkron dari Google Sheet "konten planning" ----------------
+type SheetTab = { title: string; header: string[] | null; mapped: Record<string, string>; rows: number; skipped: number }
+type SheetSource = { year: number | null; url: string; id: string; tabs: SheetTab[]; error: string | null; count: number }
 type SheetPreview = {
-  url: string; account: string | null; canEdit: boolean
-  tabs: { title: string; header: string[] | null; mapped: Record<string, string>; rows: number; skipped: number }[]
+  url: string; account: string | null; canEdit: boolean; sheets?: SheetSource[]
+  tabs: SheetTab[]
   plans: { key: string; ref: string; jadwal_tayang: string; judul: string; platform: string; jenis: string; status: Status; baru: boolean }[]
 }
 const FIELD_LABEL: Record<string, string> = {
@@ -304,6 +306,9 @@ function SheetSync({ onClose, onImported }: { onClose: () => void; onImported: (
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  // Sheet khusus per tahun (mis. jadwal konten 2027)
+  const [newYear, setNewYear] = useState(String(new Date().getFullYear() + 1))
+  const [newUrl, setNewUrl] = useState('')
   const preview = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -331,12 +336,39 @@ function SheetSync({ onClose, onImported }: { onClose: () => void; onImported: (
       setBusy(false)
     }
   }
+  async function saveYearSheet() {
+    setBusy(true)
+    setError('')
+    try {
+      await api('/api/content/sheet', { method: 'PUT', json: { url: newUrl, year: Number(newYear) } })
+      setNewUrl('')
+      await preview()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function removeYearSheet(year: number) {
+    if (!(await confirmDialog(`Lepas Google Sheet tahun ${year}? Konten yang sudah diimpor tetap ada; konten baru tahun ${year} akan ditulis ke sheet utama.`))) return
+    setBusy(true)
+    setError('')
+    try {
+      await api('/api/content/sheet', { method: 'DELETE', json: { year } })
+      await preview()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   async function importAll() {
     setBusy(true)
     setError('')
     try {
-      const res = await api<{ created: number; updated: number }>('/api/content/sheet', { method: 'POST' })
-      onImported(`Sinkron Google Sheet selesai: ${res.created} konten baru, ${res.updated} diperbarui.`)
+      const res = await api<{ created: number; updated: number; gagal?: { year: number | null; error: string }[] }>('/api/content/sheet', { method: 'POST' })
+      const gagal = (res.gagal ?? []).map((g) => `sheet ${g.year ?? 'utama'} gagal dibaca (${g.error})`).join('; ')
+      onImported(`Sinkron Google Sheet selesai: ${res.created} konten baru, ${res.updated} diperbarui.${gagal ? ` Perhatian: ${gagal}` : ''}`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -355,21 +387,46 @@ function SheetSync({ onClose, onImported }: { onClose: () => void; onImported: (
       footer={<><button className="pap-btn" disabled={loading || busy} onClick={preview}><RefreshCw /> Muat ulang</button><span className="pap-spacer" /><button className="pap-btn" onClick={onClose}>Tutup</button>{canEdit && <button className="pap-primary-button" disabled={busy || loading || !data?.plans.length} onClick={importAll}>{busy ? 'Menyinkron...' : `Impor ${data?.plans.length ?? 0} konten`}</button>}</>}
     >
       {error && <Notice onClose={() => setError('')}>{error}</Notice>}
-      <Field label="Link Google Sheet konten planning">
+      <Field label="Sheet utama (konten 2026 & tahun yang belum punya sheet sendiri)">
         <div className="pap-inline-actions">
           <input className="pap-input" value={url} disabled={!canEdit} onChange={(e) => setUrl(e.target.value)} />
           {url && <a className="pap-icon-button" href={url} target="_blank" rel="noreferrer" aria-label="Buka Google Sheet"><ExternalLink /></a>}
           {canEdit && data && url !== data.url && <button className="pap-btn" disabled={busy} onClick={saveUrl}>Simpan link</button>}
         </div>
       </Field>
-      <p className="pap-muted">Spreadsheet harus bisa dibuka akun Google tersebut (bagikan sebagai Viewer). Baris dengan tanggal &amp; judul diimpor; sinkron ulang memperbarui konten yang sama (tanggal + judul + platform), hasil reach/lead yang dicatat di aplikasi tidak tertimpa.</p>
+      <div className="pap-field">
+        <span>Sheet per tahun</span>
+        {(data?.sheets ?? []).filter((x) => x.year !== null).map((x) => (
+          <div key={x.year} className="pap-inline-actions pap-content-year-sheet">
+            <strong>{x.year}</strong>
+            <input className="pap-input" value={x.url} readOnly aria-label={`Link Google Sheet ${x.year}`} />
+            <a className="pap-icon-button" href={x.url} target="_blank" rel="noreferrer" aria-label={`Buka Google Sheet ${x.year}`}><ExternalLink /></a>
+            {canEdit && <button className="pap-icon-button" disabled={busy} onClick={() => removeYearSheet(x.year!)} aria-label={`Lepas Google Sheet ${x.year}`} title="Lepas sheet tahun ini"><Trash2 /></button>}
+          </div>
+        ))}
+        {canEdit && (
+          <div className="pap-inline-actions pap-content-year-sheet">
+            <input className="pap-input pap-year-input" type="number" min={2000} max={2100} value={newYear} onChange={(e) => setNewYear(e.target.value)} aria-label="Tahun" />
+            <input className="pap-input" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} placeholder="Link Google Sheet jadwal konten tahun ini" aria-label="Link Google Sheet tahun" />
+            <button className="pap-btn" disabled={busy || !newUrl.trim() || !newYear} onClick={saveYearSheet}><Plus /> Sambungkan</button>
+          </div>
+        )}
+        <small className="pap-muted">Konten baru dari SIMPAP ditulis ke sheet tahun tanggalnya; konten yang sudah ada tetap ke sheet asalnya. Tanggal tanpa tahun di sheet per tahun dibaca sebagai tahun tersebut.</small>
+      </div>
+      <p className="pap-muted">Spreadsheet harus bisa dibuka akun Google tersebut (bagikan sebagai Editor agar perubahan dari SIMPAP bisa ditulis balik). Baris dengan tanggal &amp; judul diimpor; sinkron ulang memperbarui konten yang sama (tanggal + judul + platform), hasil reach/lead yang dicatat di aplikasi tidak tertimpa.</p>
       {loading ? <p className="pap-muted">Membaca Google Sheet...</p> : data && (
         <>
-          {data.tabs.map((t) => (
-            <div key={t.title} className="pap-inline-panel">
-              <strong>Tab “{t.title}”: {t.header ? `${t.rows} baris konten${t.skipped ? `, ${t.skipped} dilewati (tanpa tanggal / judul)` : ''}` : 'tidak ada kolom tanggal & judul, dilewati'}</strong>
-              {t.header && <p className="pap-muted">{Object.entries(t.mapped).map(([f, h]) => `${FIELD_LABEL[f] ?? f} ← “${h}”`).join(' · ')}</p>}
-            </div>
+          {(data.sheets ?? [{ year: null, url: data.url, id: '', tabs: data.tabs, error: null, count: data.plans.length }]).map((sh) => (
+            <section key={sh.year ?? 'utama'} className="pap-detail-section">
+              <h3>{sh.year === null ? 'Sheet utama' : `Sheet ${sh.year}`}{!sh.error && ` · ${sh.count} konten`}</h3>
+              {sh.error && <Notice>{`Tidak bisa dibaca: ${sh.error} Bagikan spreadsheet ini ke akun Google ${data.account ?? 'yang terhubung'} lalu klik Muat ulang.`}</Notice>}
+              {sh.tabs.map((t) => (
+                <div key={t.title} className="pap-inline-panel">
+                  <strong>Tab “{t.title}”: {t.header ? `${t.rows} baris konten${t.skipped ? `, ${t.skipped} dilewati (tanpa tanggal / judul)` : ''}` : 'tidak ada kolom tanggal & judul, dilewati'}</strong>
+                  {t.header && <p className="pap-muted">{Object.entries(t.mapped).map(([f, h]) => `${FIELD_LABEL[f] ?? f} ← “${h}”`).join(' · ')}</p>}
+                </div>
+              ))}
+            </section>
           ))}
           {data.plans.length > 0 && (
             <div className="pap-table-wrap">

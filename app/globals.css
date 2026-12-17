@@ -4200,3 +4200,9 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
   .pap-sec-list-head { padding:4px 14px 10px; }
   .pap-sec-detail, .pap-sec-ua { max-width:none; }
 }
+
+/* Kalender Konten: sheet per tahun di dialog Sinkron Google Sheet */
+.pap-content-year-sheet { margin-top:6px; flex-wrap:nowrap; }
+.pap-content-year-sheet > strong { min-width:44px; font-size:13px; }
+.pap-content-year-sheet .pap-input { flex:1; min-width:0; }
+.pap-content-year-sheet .pap-year-input { flex:none; width:90px; }
