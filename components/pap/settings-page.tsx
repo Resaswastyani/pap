@@ -6,6 +6,7 @@ import { Activity, AlertCircle, Bell, BellOff, Building2, Camera, CheckCircle2, 
 import { menuName } from '@/lib/menus'
 import type { UserProfile } from '@/lib/users'
 import { avatarImage } from './compress'
+import { SecurityPanel } from './security-panel'
 import { subscribePush, unsubscribePush } from './notifications'
 import { api, Field, formatDate, Notice, PasswordInput } from './ui'
 
@@ -17,10 +18,16 @@ const isManagement = (user: UserProfile) => user.role.isAdmin || user.division.c
 const canSeeIt = (user: UserProfile) => user.role.isAdmin || user.division.code === 'staff_it'
 
 // Menu Pengaturan: Akun saya (semua pengguna); Perusahaan & dokumen, Integrasi, Info sistem (Admin / GM)
-export function SettingsPage({ user, theme, onTheme, onNavigate, onProfileChanged }: { user: UserProfile; theme: ThemeMode; onTheme: (mode: ThemeMode) => void; onNavigate: (menu: string) => void; onProfileChanged?: () => void }) {
+// focusIt: berubah tiap notifikasi keamanan dibuka -> langsung ke tab IT bagian Keamanan
+export function SettingsPage({ user, theme, onTheme, onNavigate, onProfileChanged, focusIt }: { user: UserProfile; theme: ThemeMode; onTheme: (mode: ThemeMode) => void; onNavigate: (menu: string) => void; onProfileChanged?: () => void; focusIt?: number }) {
   const admin = isManagement(user)
   const it = canSeeIt(user)
-  const [tab, setTab] = useState<Tab>('akun')
+  const [tab, setTab] = useState<Tab>(focusIt && it ? 'it' : 'akun')
+  const [seenFocus, setSeenFocus] = useState(focusIt)
+  if (focusIt !== seenFocus) {
+    setSeenFocus(focusIt)
+    if (focusIt && it) setTab('it')
+  }
   const tabs: [Tab, string, typeof UserRound][] = [
     ['akun', 'Akun saya', UserRound],
     ...(admin ? ([['perusahaan', 'Perusahaan & dokumen', Building2], ['integrasi', 'Integrasi', Plug], ['sistem', 'Info sistem', Server]] as [Tab, string, typeof UserRound][]) : []),
@@ -44,7 +51,7 @@ export function SettingsPage({ user, theme, onTheme, onNavigate, onProfileChange
       {tab === 'perusahaan' && admin && <CompanyTab />}
       {tab === 'integrasi' && admin && <IntegrationTab onNavigate={onNavigate} />}
       {tab === 'sistem' && admin && <SystemTab />}
-      {tab === 'it' && it && <ItTab />}
+      {tab === 'it' && it && <><ItTab /><SecurityPanel focus={focusIt} /></>}
     </>
   )
 }

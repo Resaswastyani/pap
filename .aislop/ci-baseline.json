@@ -1510,7 +1510,7 @@
       "rule": "jsx-a11y/no-autofocus",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "6cbcab3e195c7413",
+      "fingerprint": "8f69f72d2299a693",
       "count": 1
     },
     {
@@ -1524,7 +1524,7 @@
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "6cbcab3e195c7413",
+      "fingerprint": "8f69f72d2299a693",
       "count": 1
     },
     {
