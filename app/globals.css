@@ -4234,3 +4234,101 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 /* Master Data: akun Google tambahan */
 .pap-drive-extra ul { margin:6px 0 0; padding:0; list-style:none; display:grid; gap:4px; font-size:12.5px; }
 .pap-drive-extra li .pap-link-button { margin-left:6px; font-size:12px; }
+
+/* Data Produk › Daftar produk: tabel rapi & responsif */
+.pap-pl-count { display:inline-flex; align-items:center; height:22px; margin-left:6px; padding:0 9px; border-radius:999px; background:rgb(var(--pap-accent-rgb) / .1); color:var(--pap-accent-strong); font-size:12px; font-weight:700; vertical-align:2px; }
+.pap-pl-filters { display:grid; grid-template-columns:minmax(220px, 1fr) repeat(2, minmax(150px, 190px)) auto; align-items:center; }
+.pap-pl-filters .pap-select { width:100%; min-width:0; }
+.pap-pl-filters .pap-filter-search { width:100%; max-width:none; min-width:0; }
+.pap-pl-meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px 6px; margin-top:6px; }
+.pap-pl-meta code { padding:1px 7px; border-radius:6px; background:rgb(148 163 184 / .14); color:var(--pap-muted); font-size:10.5px; font-weight:600; letter-spacing:.02em; }
+.pap-pl-tag { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:999px; background:rgb(148 163 184 / .16); color:var(--pap-muted); font-size:10px; font-weight:700; }
+.pap-pl-tag.acc { background:rgb(var(--pap-accent-rgb) / .1); color:var(--pap-accent-strong); }
+.pap-pl-tag.off { background:rgb(220 38 38 / .1); color:#dc2626; }
+.pap-pl-jenis { display:inline-flex; align-items:center; height:22px; padding:0 9px; border:1px solid var(--pap-border); border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap; }
+.pap-pl-table td.pap-pl-zero { color:var(--pap-muted); }
+.pap-pl-table .pap-pl-jenis-sub, .pap-pl-table .pap-pl-qty-sub { display:none; }
+.pap-pl-design { display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 9px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+.pap-pl-design svg { width:13px; height:13px; }
+.pap-pl-design.ok { background:rgb(22 163 74 / .1); color:#15803d; }
+.pap-pl-design.warn { background:rgb(217 119 6 / .1); color:#b45309; }
+.dark .pap-pl-design.ok { color:#4ade80; }
+.dark .pap-pl-design.warn { color:#fbbf24; } .dark .pap-pl-tag.off { color:#f87171; }
+@media (min-width:801px) {
+  .pap-table-wrap .pap-pl-table { min-width:0; }
+  .pap-table-wrap .pap-pl-table th, .pap-table-wrap .pap-pl-table td { padding-left:12px; padding-right:12px; }
+  .pap-table-wrap .pap-pl-table th:first-child, .pap-table-wrap .pap-pl-table td:first-child { padding-left:22px; }
+  .pap-table-wrap .pap-pl-table th:last-child, .pap-table-wrap .pap-pl-table td:last-child { padding-right:22px; }
+  .pap-pl-table td.pap-pl-produk { min-width:220px; max-width:340px; }
+  .pap-pl-table td.pap-pl-produk .pap-cell-title { display:block; line-height:1.4; }
+  .pap-pl-table td.pap-pl-produk .pap-cell-title .pap-fresh { display:inline-flex; margin-left:6px; vertical-align:1px; }
+  .pap-pl-table td.pap-pl-cust { min-width:110px; max-width:200px; overflow-wrap:anywhere; }
+}
+@media (min-width:801px) and (max-width:1280px) {
+  .pap-table-wrap .pap-pl-table th, .pap-table-wrap .pap-pl-table td { padding-left:9px; padding-right:9px; }
+  .pap-pl-table td.pap-pl-produk { min-width:180px; max-width:250px; }
+  .pap-pl-table td.pap-pl-cust { max-width:150px; }
+  /* Laptop: Jenis jadi chip di bawah nama produk, Qty pesanan jadi baris kecil di bawah Stok */
+  .pap-pl-table .pap-pl-jenis-col, .pap-pl-table .pap-pl-qty-col { display:none; }
+  .pap-pl-table .pap-pl-jenis-sub { display:inline-flex; }
+  .pap-pl-table .pap-pl-qty-sub { display:block; }
+}
+@media (max-width:800px) {
+  .pap-table-wrap .pap-pl-table td.pap-actions-cell { width:auto !important; padding-left:0 !important; text-align:left; }
+  .pap-table-wrap .pap-pl-table td.pap-actions-cell::before { display:none !important; }
+  .pap-pl-table td.pap-actions-cell .pap-row-actions { display:flex; width:100%; gap:8px; }
+  .pap-pl-table td.pap-actions-cell .pap-row-actions > * { flex:1; justify-content:center; white-space:nowrap; }
+}
+@media (max-width:1100px) {
+  .pap-pl-filters { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .pap-pl-filters .pap-filter-search { grid-column:1 / -1; }
+}
+@media (max-width:640px) {
+  .pap-pl-filters .pap-check { grid-column:1 / -1; white-space:normal; }
+}
+
+/* Purchasing › Harga Bahan: tabel harga terakhir per barang */
+.pap-hb-filters { display:grid; grid-template-columns:minmax(220px, 1fr) repeat(2, minmax(150px, 200px)); align-items:center; }
+.pap-hb-filters .pap-select { width:100%; min-width:0; }
+.pap-hb-filters .pap-filter-search { width:100%; max-width:none; min-width:0; }
+.pap-hb-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:5px; color:var(--pap-muted); font-size:11px; }
+.pap-hb-meta code { padding:1px 7px; border-radius:6px; background:rgb(148 163 184 / .14); color:var(--pap-muted); font-size:10.5px; font-weight:600; }
+.pap-hb-tag { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:999px; background:rgb(var(--pap-accent-rgb) / .1); color:var(--pap-accent-strong); font-size:10px; font-weight:700; }
+.pap-hb-price { font-weight:750; font-size:13px; font-variant-numeric:tabular-nums; }
+.pap-hb-unit { margin-left:2px; color:var(--pap-muted); font-size:11px; }
+.pap-hb-table td.pap-hb-muted { color:var(--pap-muted); }
+.pap-hb-delta { display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 9px; border-radius:999px; font-size:11px; font-weight:700; font-variant-numeric:tabular-nums; }
+.pap-hb-delta svg { width:13px; height:13px; }
+.pap-hb-delta.up { background:rgb(220 38 38 / .1); color:#dc2626; }
+.pap-hb-delta.down { background:rgb(22 163 74 / .1); color:#15803d; }
+.pap-hb-delta.flat { background:rgb(148 163 184 / .16); color:var(--pap-muted); }
+.dark .pap-hb-delta.up { color:#f87171; } .dark .pap-hb-delta.down { color:#4ade80; }
+.pap-hb-range { display:flex; flex-direction:column; gap:5px; width:118px; }
+.pap-hb-bar { position:relative; height:6px; border-radius:999px; background:linear-gradient(90deg, rgb(22 163 74 / .35), rgb(217 119 6 / .35), rgb(220 38 38 / .4)); }
+.pap-hb-bar i { position:absolute; top:50%; width:12px; height:12px; border:2px solid var(--pap-surface); border-radius:50%; background:var(--pap-accent); box-shadow:0 1px 4px rgb(0 0 0 / .25); transform:translate(-50%, -50%); }
+.pap-hb-range-vals { display:flex; justify-content:space-between; gap:6px; color:var(--pap-muted); font-size:10.5px; font-variant-numeric:tabular-nums; }
+.pap-hb-vendor { font-weight:600; }
+.pap-hb-table .pap-hb-prev-sub, .pap-hb-table .pap-hb-acuan-sub { display:none; }
+@media (min-width:801px) {
+  .pap-table-wrap .pap-hb-table { min-width:0; }
+  .pap-table-wrap .pap-hb-table th, .pap-table-wrap .pap-hb-table td { padding-left:12px; padding-right:12px; }
+  .pap-table-wrap .pap-hb-table th:first-child, .pap-table-wrap .pap-hb-table td:first-child { padding-left:22px; }
+  .pap-table-wrap .pap-hb-table th:last-child, .pap-table-wrap .pap-hb-table td:last-child { padding-right:22px; }
+  .pap-hb-table td.pap-hb-barang { min-width:170px; max-width:300px; }
+  .pap-hb-table td.pap-hb-supplier { min-width:150px; max-width:240px; }
+}
+@media (min-width:801px) and (max-width:1366px) {
+  .pap-table-wrap .pap-hb-table th, .pap-table-wrap .pap-hb-table td { padding-left:9px; padding-right:9px; }
+  /* Laptop: kolom Sebelumnya & Harga acuan dilipat jadi baris kecil */
+  .pap-hb-table .pap-hb-prev-col, .pap-hb-table .pap-hb-acuan-col { display:none; }
+  .pap-hb-table .pap-hb-prev-sub, .pap-hb-table .pap-hb-acuan-sub { display:block; }
+  .pap-hb-table td.pap-hb-barang { max-width:230px; }
+  .pap-hb-table td.pap-hb-supplier { max-width:200px; }
+}
+@media (max-width:1100px) {
+  .pap-hb-filters { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .pap-hb-filters .pap-filter-search { grid-column:1 / -1; }
+}
+@media (max-width:800px) {
+  .pap-hb-range { width:150px; }
+}

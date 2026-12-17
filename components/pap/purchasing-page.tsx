@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Building2, CalendarClock, CircleDollarSign, Clock3, PackageCheck, Pencil, Plus, Save, Search, ShoppingCart, Tags, Trash2, TrendingDown, TrendingUp, Truck, Boxes } from 'lucide-react'
 import type { UserProfile } from '@/lib/users'
 import { AccurateSyncBar, formatNumber, formatRupiah, type SyncEntity } from './accurate'
+import { RangeBar } from './price-range-bar'
 import { MonthNav, monthLabel, useDebounced } from './accurate-production'
 import { BarList, ColumnChart } from './charts'
 import { PoFormModal, PriceEditor, VendorFormModal } from './purchasing-forms'
@@ -464,9 +465,9 @@ export function MaterialPricePage(_props: { user: UserProfile }) {
         { label: 'Harga turun', value: `${s?.turun ?? 0}`, note: 'Dibanding pembelian sebelumnya', icon: TrendingDown, tone: 'stat-0', active: berubah === 'turun', onClick: () => toggle('turun') },
         { label: 'Dibeli bulan ini', value: `${s?.bulan_ini ?? 0}`, note: 'Barang dengan harga terbaru', icon: CalendarClock, tone: 'stat-1' },
       ]} />
-      <div className="pap-table-card">
+      <div className="pap-table-card pap-hb-card">
         <div className="pap-card-head"><div><h2>Harga terakhir per barang</h2><p>Harga satuan di PO (sebelum pajak). Klik barang untuk riwayat harga & perbandingan supplier{data?.can.price ? ', atau untuk mengubah harga beli acuan di Accurate' : ''}.</p></div></div>
-        <div className="pap-filters">
+        <div className="pap-filters pap-hb-filters">
           <label className="pap-filter-search"><Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari barang, kode, supplier..." /></label>
           <select className="pap-select" value={kategori} onChange={(e) => setKategori(e.target.value)} aria-label="Filter kategori">
             <option value="">Semua kategori</option>
@@ -480,18 +481,18 @@ export function MaterialPricePage(_props: { user: UserProfile }) {
         </div>
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         <div className="pap-table-wrap">
-          <table>
-            <thead><tr><th>Barang</th><th className="pap-num">Harga terakhir</th><th className="pap-num">Sebelumnya</th><th className="pap-num">Perubahan</th><th className="pap-num">Rentang 12 bln</th><th className="pap-num">Harga acuan</th><th>Supplier terakhir</th></tr></thead>
+          <table className="pap-hb-table">
+            <thead><tr><th>Barang</th><th className="pap-num">Harga terakhir</th><th className="pap-num pap-hb-prev-col">Sebelumnya</th><th className="pap-num">Perubahan</th><th>Rentang 12 bln</th><th className="pap-num pap-hb-acuan-col">Harga acuan</th><th>Supplier terakhir</th></tr></thead>
             <tbody>
               {paged.items.map((p) => (
                 <tr key={p.id} className="pap-row-link" onClick={() => setDetailId(p.id)}>
-                  <td><div className="pap-cell-title">{p.item_name}</div><div className="pap-cell-sub">{[p.item_no, p.category].filter(Boolean).join(' · ')}</div></td>
-                  <td className="pap-num pap-nowrap"><strong>{formatRupiah(p.harga)}</strong>{p.po_unit && <span className="pap-cell-sub"> /{p.po_unit}</span>}<div className="pap-cell-sub">{formatDate(p.tanggal)}</div></td>
-                  <td className="pap-num pap-nowrap">{p.prev_price ? <>{formatRupiah(p.prev_price)}<div className="pap-cell-sub">{formatDate(p.prev_date)}</div></> : '—'}</td>
-                  <td className="pap-num pap-nowrap">{p.perubahan === null ? '—' : <span className={`pap-status ${p.perubahan > 0 ? 'danger' : p.perubahan < 0 ? 'success' : 'neutral'}`}>{pct(p.perubahan)}</span>}</td>
-                  <td className="pap-num pap-nowrap">{p.min_12m === null ? '—' : p.min_12m === p.max_12m ? formatRupiah(p.min_12m) : <>{formatRupiah(p.min_12m)}<div className="pap-cell-sub">s/d {formatRupiah(p.max_12m)}</div></>}</td>
-                  <td className="pap-num pap-nowrap">{p.harga_acuan ? formatRupiah(p.harga_acuan) : '—'}</td>
-                  <td><div>{p.vendor_name ?? '—'}</div><div className="pap-cell-sub">{p.po_number} · {p.pembelian}× dibeli{p.supplier_12m && p.supplier_12m > 1 ? ` · ${p.supplier_12m} supplier` : ''}</div></td>
+                  <td className="pap-hb-barang"><div className="pap-cell-title">{p.item_name}</div><div className="pap-hb-meta">{p.item_no && <code>{p.item_no}</code>}{p.category && <span className="pap-hb-tag">{p.category}</span>}</div></td>
+                  <td className="pap-num pap-nowrap"><span className="pap-hb-price">{formatRupiah(p.harga)}</span>{p.po_unit && <span className="pap-hb-unit">/{p.po_unit}</span>}<div className="pap-cell-sub">{formatDate(p.tanggal)}</div>{p.harga_acuan ? <div className="pap-cell-sub pap-hb-acuan-sub">acuan {formatRupiah(p.harga_acuan)}</div> : null}</td>
+                  <td className="pap-num pap-nowrap pap-hb-prev-col pap-hb-muted">{p.prev_price ? <>{formatRupiah(p.prev_price)}<div className="pap-cell-sub">{formatDate(p.prev_date)}</div></> : '—'}</td>
+                  <td className="pap-num pap-nowrap">{p.perubahan === null ? <span className="pap-muted">—</span> : <span className={`pap-hb-delta ${p.perubahan > 0 ? 'up' : p.perubahan < 0 ? 'down' : 'flat'}`}>{p.perubahan > 0 ? <TrendingUp /> : p.perubahan < 0 ? <TrendingDown /> : null}{p.perubahan === 0 ? 'Tetap' : pct(p.perubahan)}</span>}{p.prev_price ? <div className="pap-cell-sub pap-hb-prev-sub">dari {formatRupiah(p.prev_price)}</div> : null}</td>
+                  <td className="pap-nowrap">{p.min_12m === null ? <span className="pap-muted">—</span> : <RangeBar min={p.min_12m} max={p.max_12m ?? p.min_12m} value={p.harga} />}</td>
+                  <td className="pap-num pap-nowrap pap-hb-acuan-col">{p.harga_acuan ? formatRupiah(p.harga_acuan) : <span className="pap-muted">—</span>}</td>
+                  <td className="pap-hb-supplier"><div className="pap-hb-vendor">{p.vendor_name ?? '—'}</div><div className="pap-hb-meta">{p.po_number && <code>{p.po_number}</code>}<span>{p.pembelian}× dibeli{p.supplier_12m && p.supplier_12m > 1 ? ` · ${p.supplier_12m} supplier` : ''}</span></div></td>
                 </tr>
               ))}
             </tbody>

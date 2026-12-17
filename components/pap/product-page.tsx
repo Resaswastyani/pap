@@ -134,9 +134,9 @@ export function ProductPage({ user, focusId }: { user: UserProfile; focusId?: nu
         <button role="tab" aria-selected={tab === 'analisa'} className={tab === 'analisa' ? 'active' : ''} onClick={() => setTab('analisa')}><ClipboardList /> Analisa Teknik</button>
       </div>
       {tab === 'analisa' ? <TechAnalysisView user={user} sumber="produk" allowCreate={false} /> : <>
-      <div className="pap-table-card">
-        <div className="pap-card-head"><div><h2>Daftar produk ({total})</h2><p>Diurutkan dari pesanan terakhir · klik produk untuk melihat spesifikasi, desain, dan riwayat pesanan</p></div></div>
-        <div className="pap-filters">
+      <div className="pap-table-card pap-pl-card">
+        <div className="pap-card-head"><div><h2>Daftar produk <span className="pap-pl-count">{formatNumber(total)}</span></h2><p>Diurutkan dari pesanan terakhir · klik produk untuk melihat spesifikasi, desain, dan riwayat pesanan</p></div></div>
+        <div className="pap-filters pap-pl-filters">
           <label className="pap-filter-search"><Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari produk, kode, customer, bahan..." /></label>
           <select className="pap-select" value={jenis} onChange={(e) => setJenis(e.target.value)} aria-label="Filter jenis">
             <option value="">Semua jenis</option>
@@ -151,18 +151,18 @@ export function ProductPage({ user, focusId }: { user: UserProfile; focusId?: nu
         </div>
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         <div className="pap-table-wrap">
-          <table>
-            <thead><tr><th>Produk</th><th>Customer</th><th>Jenis</th><th className="pap-num">Qty</th><th className="pap-num">Stok</th><th>Pesanan terakhir</th><th>Desain</th><th className="pap-actions-col">Aksi</th></tr></thead>
+          <table className="pap-pl-table">
+            <thead><tr><th>Produk</th><th>Customer</th><th className="pap-pl-jenis-col">Jenis</th><th className="pap-num pap-pl-qty-col">Qty</th><th className="pap-num">Stok</th><th>Pesanan terakhir</th><th>Desain</th><th className="pap-actions-col">Aksi</th></tr></thead>
             <tbody>
               {items.map((item) => (
                 <tr key={item.id} className="pap-row-link" onClick={() => setDetailId(item.id)}>
-                  <td><div className="pap-cell-title">{item.nama}<FreshBadge item={item} /></div><div className="pap-cell-sub">{item.kode ?? 'Tanpa kode'}{item.accurate_item_id ? <span className="pap-chip">Accurate</span> : <span className="pap-chip">Manual</span>}{item.status === 'nonaktif' && <span className="pap-chip">nonaktif</span>}</div></td>
-                  <td><div>{item.customer_name ?? <span className="pap-muted">—</span>}</div>{item.customer_count > 1 && <div className="pap-cell-sub">+{item.customer_count - 1} customer lain</div>}</td>
-                  <td>{item.jenis ?? '—'}</td>
-                  <td className="pap-num pap-nowrap">{item.qty == null ? <span className="pap-muted">—</span> : `${formatNumber(item.qty)} ${item.qty_satuan ?? ''}`}</td>
-                  <td className="pap-num pap-nowrap">{item.stock === null ? '—' : `${formatNumber(item.stock)} ${item.unit ?? ''}`}</td>
+                  <td className="pap-pl-produk"><div className="pap-cell-title">{item.nama}<FreshBadge item={item} /></div><div className="pap-pl-meta"><code>{item.kode ?? 'Tanpa kode'}</code><span className={`pap-pl-tag${item.accurate_item_id ? ' acc' : ''}`}>{item.accurate_item_id ? 'Accurate' : 'Manual'}</span>{item.status === 'nonaktif' && <span className="pap-pl-tag off">Nonaktif</span>}{item.jenis && <span className="pap-pl-tag pap-pl-jenis-sub">{item.jenis}</span>}</div></td>
+                  <td className="pap-pl-cust"><div>{item.customer_name ?? <span className="pap-muted">—</span>}</div>{item.customer_count > 1 && <div className="pap-cell-sub">+{item.customer_count - 1} customer lain</div>}</td>
+                  <td className="pap-pl-jenis-col">{item.jenis ? <span className="pap-pl-jenis">{item.jenis}</span> : <span className="pap-muted">—</span>}</td>
+                  <td className="pap-num pap-nowrap pap-pl-qty-col">{item.qty == null ? <span className="pap-muted">—</span> : `${formatNumber(item.qty)} ${item.qty_satuan ?? ''}`}</td>
+                  <td className={`pap-num pap-nowrap${!item.stock ? ' pap-pl-zero' : ''}`}>{item.stock === null ? '—' : `${formatNumber(item.stock)} ${item.unit ?? ''}`}{item.qty != null && <div className="pap-cell-sub pap-pl-qty-sub">pesan {formatNumber(item.qty)} {item.qty_satuan ?? ''}</div>}</td>
                   <td className="pap-nowrap">{item.last_order ? formatDate(item.last_order) : <span className="pap-muted">—</span>}</td>
-                  <td className="pap-nowrap">{item.file_count ? <><FileText className="pap-inline-icon" /> {item.file_count}</> : <span className="pap-muted">{item.spesifikasi ? '—' : 'Belum lengkap'}</span>}</td>
+                  <td className="pap-nowrap">{item.file_count ? <span className="pap-pl-design ok"><FileText /> {item.file_count} file</span> : item.spesifikasi ? <span className="pap-muted">—</span> : <span className="pap-pl-design warn">Belum lengkap</span>}</td>
                   <td className="pap-actions-cell"><RowActions label={item.nama} onView={() => setDetailId(item.id)} onEdit={canManage ? () => setForm(item) : undefined} /></td>
                 </tr>
               ))}
