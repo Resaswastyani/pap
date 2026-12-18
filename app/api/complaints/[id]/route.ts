@@ -28,7 +28,7 @@ export const PUT = handle(async (request: Request, ctx: Ctx) => {
   const old = await loadComplaint(await complaintId(ctx))
   if (!canProcess(user, old)) fail(403, 'Hanya Marketing, PPIC, Teknik, Kepala Produksi, pelapor, PIC, Kepala divisi, atau GM yang bisa mengubah keluhan ini.')
   const body = await readJson(request)
-  const v = await readComplaintInput(body)
+  const v = await readComplaintInput(body, old.pic_ids)
   const picIds = readComplaintPics(body)
   await db.query('UPDATE customer_complaints SET ? WHERE id = ?', [v, old.id])
   await saveComplaintPics(old.id, picIds)

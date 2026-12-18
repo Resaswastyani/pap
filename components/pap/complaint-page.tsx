@@ -256,7 +256,7 @@ function ComplaintForm({ item, user, onClose, onSaved }: { item: Complaint | nul
   const picUsers = useMemo(() => (opts?.users ?? []).map((u) => ({ id: u.id, name: u.name, division_id: 0, division_name: u.divisi ?? 'Tanpa divisi' })), [opts])
   const picNames = v.pic_ids.map((id) => opts?.users.find((u) => u.id === id)?.name).filter(Boolean).join(', ')
 
-  useEffect(() => { api<Options>('/api/complaints/options').then(setOpts).catch(() => {}) }, [])
+  useEffect(() => { api<Options>(`/api/complaints/options${item ? `?complaint=${item.id}` : ''}`).then(setOpts).catch(() => {}) }, [item])
   function searchCustomer(text: string) {
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => api<Options>(`/api/complaints/options?q=${encodeURIComponent(text)}`).then((o) => setOpts((p) => (p ? { ...p, customers: o.customers } : o))).catch(() => {}), 250)
@@ -339,7 +339,7 @@ function ComplaintForm({ item, user, onClose, onSaved }: { item: Complaint | nul
         <section>
           <h3>Penanganan</h3>
           <div className="pap-form-grid">
-            <Field label="PIC penanganan (bisa lebih dari satu)" full hint={picNames ? `Terpilih: ${picNames}` : 'Belum ada PIC dipilih.'}>
+            <Field label="PIC penanganan (bisa lebih dari satu)" full hint={`${picNames ? `Terpilih: ${picNames}` : 'Belum ada PIC dipilih.'} PIC dipilih dari Kepala Produksi, PPIC, General Manager & Teknik.`}>
               <UserPicker users={picUsers} selected={new Set(v.pic_ids)} noun="PIC" onChange={(next) => setV({ ...v, pic_ids: [...v.pic_ids.filter((id) => next.has(id)), ...[...next].filter((id) => !v.pic_ids.includes(id))] })} />
             </Field>
             <Field label="Divisi terkait">

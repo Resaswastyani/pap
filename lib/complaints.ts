@@ -167,7 +167,11 @@ export async function nextComplaintNumber() {
 const addDays = (ymd: string, n: number) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
 // Isian data keluhan (dari form tambah / ubah)
-export async function readComplaintInput(body: Record<string, unknown>) {
+// Yang boleh ditunjuk sebagai PIC: Kepala Produksi (Lead divisi Produksi), PPIC, General Manager & semua Teknik (butuh JOIN d = divisions, r = roles)
+const PIC_ELIGIBLE = `u.is_active = 1 AND r.code <> 'viewer' AND (d.code IN ('ppic', 'teknik', 'general_manager') OR d.code LIKE 'teknik\\_%' OR (d.code = 'produksi' AND r.code = 'lead'))`
+
+// keepPics: PIC yang sudah terpasang di keluhan ini (boleh tetap walau tidak lagi memenuhi syarat)
+export async function readComplaintInput(body: Record<string, unknown>, keepPics: number[] = []) {
   const judul = str(body.judul, 200) || fail(400, 'Isi ringkasan keluhan.')
   const deskripsi = str(body.deskripsi, 10000) || fail(400, 'Jelaskan keluhan customer.')
   const date = (v: unknown, label: string) => {
@@ -188,9 +192,10 @@ export async function readComplaintInput(body: Record<string, unknown>) {
   if (!customerNama) fail(400, 'Pilih atau isi nama customer.')
   // PIC bisa lebih dari satu (pic_ids); pic_id lama tetap diterima. pic_id di tabel = PIC pertama.
   const picIds = readComplaintPics(body)
-  if (picIds.length) {
-    const [found] = await db.query<Row[]>('SELECT id FROM users WHERE id IN (?) AND is_active = 1', [picIds])
-    if (found.length !== picIds.length) fail(400, 'PIC tidak ditemukan.')
+  const newPics = picIds.filter((id) => !keepPics.includes(id))
+  if (newPics.length) {
+    const [found] = await db.query<Row[]>(`SELECT u.id FROM users u LEFT JOIN divisions d ON d.id = u.division_id LEFT JOIN roles r ON r.id = u.role_id WHERE u.id IN (?) AND ${PIC_ELIGIBLE}`, [newPics])
+    if (found.length !== newPics.length) fail(400, 'PIC hanya bisa dipilih dari Kepala Produksi, PPIC, General Manager, dan Teknik.')
   }
   const picId = picIds[0] ?? null
   const qty = num(body.qty_terdampak)
@@ -241,12 +246,15 @@ export async function notifyComplaint(userIds: (number | null)[], c: { id: numbe
   }))
 }
 
-// Pilihan form: customer (cari), PIC (user aktif), divisi
-export async function complaintOptions(q: string) {
+// Pilihan form: customer (cari), PIC (Kepala Produksi, PPIC, GM, Teknik + PIC yang sudah terpasang), divisi
+export async function complaintOptions(q: string, keepPics: number[] = []) {
   const like = `%${q}%`
   const [[customers], [users], [divisions]] = await Promise.all([
     db.query<Row[]>(`SELECT id, name, customer_no, COALESCE(mobile_phone, work_phone) AS phone FROM customers ${q ? 'WHERE name LIKE ? OR customer_no LIKE ?' : ''} ORDER BY name LIMIT 20`, q ? [like, like] : []),
-    db.query<Row[]>("SELECT u.id, u.name, d.name AS divisi FROM users u LEFT JOIN divisions d ON d.id = u.division_id WHERE u.is_active = 1 ORDER BY u.name"),
+    db.query<Row[]>(
+      `SELECT u.id, u.name, d.name AS divisi FROM users u LEFT JOIN divisions d ON d.id = u.division_id LEFT JOIN roles r ON r.id = u.role_id
+       WHERE (${PIC_ELIGIBLE})${keepPics.length ? ' OR u.id IN (?)' : ''} ORDER BY d.name, u.name`, keepPics.length ? [keepPics] : [],
+    ),
     db.query<Row[]>('SELECT name FROM divisions ORDER BY name'),
   ])
   return {
