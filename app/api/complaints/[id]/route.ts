@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import {
-  addUpdate, canManageComplaints, canProcess, CC_SOLUSI, CC_STATUS, complaintUpdates, loadComplaint, notifyComplaint, readComplaintInput, readHandlingInput, requireComplaints, type CcStatus,
+  addUpdate, canManageComplaints, canProcess, complaintTeamIds, CC_SOLUSI, CC_STATUS, complaintUpdates, loadComplaint, notifyComplaint, readComplaintInput, readHandlingInput, requireComplaints, type CcStatus,
 } from '@/lib/complaints'
 import { db } from '@/lib/db'
 import { softDelete } from '@/lib/recycle-bin'
@@ -81,7 +81,7 @@ export const PATCH = handle(async (request: Request, ctx: Ctx) => {
     )
     const label = `${CC_STATUS[c.status]} → ${CC_STATUS[to]}`
     await addUpdate(c.id, user.id, 'status', `${label}${pesan ? `: ${pesan}` : ''}${to === 'selesai' && kepuasan ? ` (kepuasan customer ${kepuasan}/5)` : ''}`, c.status, to)
-    await notifyComplaint([c.pic_id, c.dilaporkan_oleh].filter((x) => x !== user.id), c, `Status kendala: ${CC_STATUS[to]}`, `oleh ${user.name}`, `s${to}${Date.now()}`)
+    await notifyComplaint([c.pic_id, c.dilaporkan_oleh, ...(await complaintTeamIds())].filter((x) => x !== user.id), c, `Status kendala: ${CC_STATUS[to]}`, `oleh ${user.name}`, `s${to}${Date.now()}`)
     await logActivity(request, user, { module: 'Kendala Customer', action: 'update', entity: { type: 'customer_complaint', id: c.id, label: c.nomor }, description: `Status kendala ${c.nomor}: ${label}` })
     return NextResponse.json({ ok: true })
   }

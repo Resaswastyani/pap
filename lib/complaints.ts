@@ -207,6 +207,15 @@ export function readHandlingInput(body: Record<string, unknown>) {
   }
 }
 
+// Tim penanganan (PPIC, Teknik, Kepala Produksi) yang aktif: ikut diberi notifikasi keluhan baru, perubahan status & catatan
+export async function complaintTeamIds() {
+  const [rows] = await db.query<Row[]>(
+    `SELECT u.id FROM users u JOIN divisions d ON d.id = u.division_id JOIN roles r ON r.id = u.role_id
+     WHERE u.is_active = 1 AND r.code <> 'viewer' AND (d.code IN ('ppic', 'teknik') OR d.code LIKE 'teknik\\_%' OR (d.code = 'produksi' AND r.code = 'lead'))`,
+  )
+  return rows.map((r) => Number(r.id))
+}
+
 // Notifikasi ke PIC / pelapor (dibuka ke menu Kendala Customer pada keluhan itu)
 export async function notifyComplaint(userIds: (number | null)[], c: { id: number; nomor: string; judul: string; customer_nama: string }, title: string, body: string | null, key: string) {
   const users = [...new Set(userIds.filter((x): x is number => !!x))]
