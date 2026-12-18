@@ -26,7 +26,7 @@ export const PUT = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireComplaints(user)
   const old = await loadComplaint(await complaintId(ctx))
-  if (!canProcess(user, old)) fail(403, 'Hanya pelapor, PIC, Kepala divisi, atau GM yang bisa mengubah keluhan ini.')
+  if (!canProcess(user, old)) fail(403, 'Hanya Marketing, PPIC, Teknik, Kepala Produksi, pelapor, PIC, Kepala divisi, atau GM yang bisa mengubah keluhan ini.')
   const v = await readComplaintInput(await readJson(request))
   await db.query('UPDATE customer_complaints SET ? WHERE id = ?', [v, old.id])
   const changes: string[] = []
@@ -47,7 +47,7 @@ export const PATCH = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireComplaints(user)
   const c = await loadComplaint(await complaintId(ctx))
-  if (!canProcess(user, c)) fail(403, 'Hanya pelapor, PIC, Kepala divisi, atau GM yang bisa memproses keluhan ini.')
+  if (!canProcess(user, c)) fail(403, 'Hanya Marketing, PPIC, Teknik, Kepala Produksi, pelapor, PIC, Kepala divisi, atau GM yang bisa memproses keluhan ini.')
   const body = await readJson(request)
 
   if (body.action === 'handling') {
