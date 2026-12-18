@@ -229,7 +229,7 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
                     <td>{p.provider ?? '—'}</td>
                     <td><DueBadge date={p.masa_aktif} /></td>
                     <td><PayChips pay={p.pembayaran} year={year} busy={payBusy?.startsWith(`hp:${p.id}:`) ? payBusy.split(':')[2] : payBusy ? 'x' : null} onToggle={manage ? (b, l) => togglePay('hp', p.id, b, l, p.nomor) : undefined} /></td>
-                    {manage && <td><RowActions label={p.nomor} onEdit={() => setForm({ jenis: 'hp', item: p })} onDelete={() => remove('hp', p.id, p.nomor)} /></td>}
+                    {manage && <td className="pap-actions-cell"><RowActions label={p.nomor} onEdit={() => setForm({ jenis: 'hp', item: p })} onDelete={() => remove('hp', p.id, p.nomor)} /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -245,7 +245,7 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
                     <td><DueBadge date={s.jatuh_tempo} /></td>
                     <td>{s.metode_bayar ?? '—'}</td>
                     <td>{s.penanggung_jawab ?? '—'}<div className="pap-cell-sub">{s.user_akun ?? ''}</div></td>
-                    {manage && <td><RowActions label={s.nama} onEdit={() => setForm({ jenis: 'langganan', item: s })} onDelete={() => remove('langganan', s.id, s.nama)} /></td>}
+                    {manage && <td className="pap-actions-cell"><RowActions label={s.nama} onEdit={() => setForm({ jenis: 'langganan', item: s })} onDelete={() => remove('langganan', s.id, s.nama)} /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -260,7 +260,7 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
                     <td className="pap-num pap-nowrap">{rp(w.biaya)}<div className="pap-cell-sub">/ bulan</div></td>
                     <td className="pap-nowrap">{w.jatuh_tempo ?? '—'}</td>
                     <td>{Object.keys(w.pembayaran).length ? <PayChips pay={w.pembayaran} year={year} busy={payBusy?.startsWith(`wifi:${w.id}:`) ? payBusy.split(':')[2] : payBusy ? 'x' : null} onToggle={manage ? (b, l) => togglePay('wifi', w.id, b, l, w.nama) : undefined} /> : <span className="pap-muted">Tidak ada di tabel bayar</span>}</td>
-                    {manage && <td><RowActions label={w.nama} onEdit={() => setForm({ jenis: 'wifi', item: w })} onDelete={() => remove('wifi', w.id, w.nama)} /></td>}
+                    {manage && <td className="pap-actions-cell"><RowActions label={w.nama} onEdit={() => setForm({ jenis: 'wifi', item: w })} onDelete={() => remove('wifi', w.id, w.nama)} /></td>}
                   </tr>
                 ))}
               </tbody>

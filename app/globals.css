@@ -74,6 +74,8 @@ textarea.pap-input { resize:vertical; line-height:1.55; }
 .pap-row-actions { display:flex; justify-content:flex-end; gap:6px; }
 .pap-row-actions .pap-icon-button { width:34px; height:34px; }
 .pap-filters { display:flex; flex-wrap:wrap; gap:10px; padding:0 22px 16px; }
+/* Filter yang jadi baris pertama kartu (tanpa judul kartu di atasnya): beri jarak atas seperti di Sparepart & Peralatan */
+.pap-filters:first-child { align-items:center; padding-top:18px; }
 .pap-filters .pap-select { width:auto; min-width:150px; min-height:38px; font-size:12px; }
 .pap-filter-search { display:flex; align-items:center; gap:8px; flex:1 1 220px; max-width:320px; min-height:38px; padding:0 11px; border:1px solid var(--pap-border); border-radius:10px; color:var(--pap-muted); }
 .pap-filter-search svg { width:15px; flex:none; }
