@@ -8,7 +8,7 @@ import type { UserProfile } from '@/lib/users'
 import { formatRupiah } from './accurate'
 import { AttachmentInput, AttachmentPanel, emptyAttachments, pendingCount, uploadNoteAttachments, type PendingAttachments } from './attachments'
 import { BarList, ColumnChart } from './charts'
-import { api, confirmDialog, Field, formatDate, Modal, Notice, Pager, usePaged } from './ui'
+import { api, confirmDialog, Field, formatDate, Modal, Notice, Pager, usePaged, UserPicker } from './ui'
 
 // Kendala Customer: catat keluhan customer & lacak penanganannya sampai selesai
 
@@ -33,7 +33,7 @@ const SOLUSI = { ganti_barang: 'Ganti barang', retur: 'Retur / refund', kirim_ul
 type Complaint = {
   id: number; nomor: string; tanggal: string; customer_id: number | null; customer_nama: string; customer_no: string | null; kontak: string | null; channel: string; judul: string; kategori: string
   prioritas: string; deskripsi: string; produk: string | null; item_accurate_id: number | null; referensi: string | null; qty_terdampak: number | null; satuan: string | null
-  status: Status; pic_id: number | null; pic_nama: string | null; pic_divisi: string | null; divisi_terkait: string | null; target_selesai: string | null; terlambat: boolean
+  status: Status; pic_id: number | null; pic_ids: number[]; pic_nama: string | null; pic_divisi: string | null; divisi_terkait: string | null; target_selesai: string | null; terlambat: boolean
   akar_masalah: string | null; tindakan_perbaikan: string | null; tindakan_pencegahan: string | null; solusi: string | null; solusi_detail: string | null; nilai_kompensasi: number | null
   kepuasan: number | null; catatan_penutupan: string | null; selesai_at: string | null; dilaporkan_oleh: number | null; pelapor_nama: string | null; created_at: string; updated_at: string
   lampiran: number; update_terakhir: string | null; umur_hari: number
@@ -242,7 +242,7 @@ function ComplaintForm({ item, user, onClose, onSaved }: { item: Complaint | nul
     tanggal: item?.tanggal ?? today, customer_id: item?.customer_id ?? null as number | null, customer_nama: item?.customer_nama ?? '', kontak: item?.kontak ?? '', channel: item?.channel ?? 'whatsapp',
     judul: item?.judul ?? '', kategori: item?.kategori ?? 'kualitas', prioritas: item?.prioritas ?? 'normal', deskripsi: item?.deskripsi ?? '', produk: item?.produk ?? '', referensi: item?.referensi ?? '',
     qty_terdampak: item?.qty_terdampak !== null && item?.qty_terdampak !== undefined ? String(item.qty_terdampak) : '', satuan: item?.satuan ?? 'kg',
-    pic_id: item?.pic_id ?? null as number | null, divisi_terkait: item?.divisi_terkait ?? '', target_selesai: item?.target_selesai ?? '',
+    pic_ids: item?.pic_ids ?? [] as number[], divisi_terkait: item?.divisi_terkait ?? '', target_selesai: item?.target_selesai ?? '',
   })
   const [targetTouched, setTargetTouched] = useState(!!item)
   const [opts, setOpts] = useState<Options | null>(null)
@@ -253,6 +253,8 @@ function ComplaintForm({ item, user, onClose, onSaved }: { item: Complaint | nul
   const [error, setError] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value })
+  const picUsers = useMemo(() => (opts?.users ?? []).map((u) => ({ id: u.id, name: u.name, division_id: 0, division_name: u.divisi ?? 'Tanpa divisi' })), [opts])
+  const picNames = v.pic_ids.map((id) => opts?.users.find((u) => u.id === id)?.name).filter(Boolean).join(', ')
 
   useEffect(() => { api<Options>('/api/complaints/options').then(setOpts).catch(() => {}) }, [])
   function searchCustomer(text: string) {
@@ -337,11 +339,8 @@ function ComplaintForm({ item, user, onClose, onSaved }: { item: Complaint | nul
         <section>
           <h3>Penanganan</h3>
           <div className="pap-form-grid">
-            <Field label="PIC penanganan">
-              <select className="pap-select" value={v.pic_id ?? ''} onChange={(e) => setV({ ...v, pic_id: e.target.value ? Number(e.target.value) : null })}>
-                <option value="">— Pilih PIC —</option>
-                {opts?.users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.divisi ? ` · ${u.divisi}` : ''}</option>)}
-              </select>
+            <Field label="PIC penanganan (bisa lebih dari satu)" full hint={picNames ? `Terpilih: ${picNames}` : 'Belum ada PIC dipilih.'}>
+              <UserPicker users={picUsers} selected={new Set(v.pic_ids)} noun="PIC" onChange={(next) => setV({ ...v, pic_ids: [...v.pic_ids.filter((id) => next.has(id)), ...[...next].filter((id) => !v.pic_ids.includes(id))] })} />
             </Field>
             <Field label="Divisi terkait">
               <select className="pap-select" value={v.divisi_terkait} onChange={set('divisi_terkait')}>
@@ -439,7 +438,7 @@ function ComplaintDetail({ id, user, onClose, onEdit, onChanged, onDeleted }: {
         ) : <Notice>Keluhan ditolak / ditutup tanpa tindak lanjut. Lihat alasannya di riwayat.</Notice>}
 
         <div className="pap-cc-summary">
-          <div><span>PIC</span><b>{c.pic_nama ?? '—'}</b><small>{c.pic_divisi ?? c.divisi_terkait ?? ''}</small></div>
+          <div><span>PIC</span><b>{c.pic_nama ?? '—'}</b><small>{c.pic_ids.length > 1 ? `${c.pic_ids.length} PIC` : c.pic_divisi ?? c.divisi_terkait ?? ''}</small></div>
           <div><span>Target selesai</span><b className={c.terlambat ? 'pap-cc-late' : ''}>{c.target_selesai ? formatDate(c.target_selesai) : '—'}</b><small>{closed ? (c.selesai_at ? `ditutup ${formatDate(c.selesai_at)}` : '') : `umur ${c.umur_hari} hari`}</small></div>
           <div><span>Solusi</span><b>{c.solusi ? SOLUSI[c.solusi as keyof typeof SOLUSI] : '—'}</b><small>{c.nilai_kompensasi ? formatRupiah(c.nilai_kompensasi) : ''}</small></div>
           <div><span>Kepuasan</span><b>{c.kepuasan ? <Stars value={c.kepuasan} /> : '—'}</b><small>{c.pelapor_nama ? `dicatat ${c.pelapor_nama}` : ''}</small></div>

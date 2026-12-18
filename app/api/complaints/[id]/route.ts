@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import {
-  addUpdate, canManageComplaints, canProcess, complaintTeamIds, CC_SOLUSI, CC_STATUS, complaintUpdates, loadComplaint, notifyComplaint, readComplaintInput, readHandlingInput, requireComplaints, type CcStatus,
+  addUpdate, canManageComplaints, canProcess, complaintTeamIds, CC_SOLUSI, CC_STATUS, complaintUpdates, loadComplaint, notifyComplaint, readComplaintInput, readComplaintPics, readHandlingInput, saveComplaintPics, requireComplaints, type CcStatus,
 } from '@/lib/complaints'
 import { db } from '@/lib/db'
 import { softDelete } from '@/lib/recycle-bin'
@@ -27,15 +27,19 @@ export const PUT = handle(async (request: Request, ctx: Ctx) => {
   requireComplaints(user)
   const old = await loadComplaint(await complaintId(ctx))
   if (!canProcess(user, old)) fail(403, 'Hanya Marketing, PPIC, Teknik, Kepala Produksi, pelapor, PIC, Kepala divisi, atau GM yang bisa mengubah keluhan ini.')
-  const v = await readComplaintInput(await readJson(request))
+  const body = await readJson(request)
+  const v = await readComplaintInput(body)
+  const picIds = readComplaintPics(body)
   await db.query('UPDATE customer_complaints SET ? WHERE id = ?', [v, old.id])
+  await saveComplaintPics(old.id, picIds)
   const changes: string[] = []
-  if (old.pic_id !== v.pic_id) changes.push('PIC diganti')
+  if (old.pic_ids.join() !== picIds.join()) changes.push('PIC diubah')
   if (old.prioritas !== v.prioritas) changes.push(`prioritas ${old.prioritas} → ${v.prioritas}`)
   if (old.target_selesai !== v.target_selesai) changes.push(`target ${old.target_selesai ?? '-'} → ${v.target_selesai ?? '-'}`)
   await addUpdate(old.id, user.id, 'sistem', `Data keluhan diperbarui${changes.length ? `: ${changes.join(', ')}` : ''}.`)
   const c = await loadComplaint(old.id)
-  if (c.pic_id && c.pic_id !== old.pic_id && c.pic_id !== user.id) await notifyComplaint([c.pic_id], c, 'Anda ditunjuk sebagai PIC kendala customer', `target ${c.target_selesai ?? '-'}`, `pic${c.pic_id}`)
+  const newPics = c.pic_ids.filter((id) => !old.pic_ids.includes(id) && id !== user.id)
+  await notifyComplaint(newPics, c, 'Anda ditunjuk sebagai PIC kendala customer', `target ${c.target_selesai ?? '-'}`, `pic${newPics.join('-')}${Date.now()}`)
   await logActivity(request, user, { module: 'Kendala Customer', action: 'update', entity: { type: 'customer_complaint', id: c.id, label: c.nomor }, description: `Mengubah kendala customer ${c.nomor}${changes.length ? ` (${changes.join(', ')})` : ''}` })
   return NextResponse.json({ ok: true })
 })
@@ -81,7 +85,7 @@ export const PATCH = handle(async (request: Request, ctx: Ctx) => {
     )
     const label = `${CC_STATUS[c.status]} → ${CC_STATUS[to]}`
     await addUpdate(c.id, user.id, 'status', `${label}${pesan ? `: ${pesan}` : ''}${to === 'selesai' && kepuasan ? ` (kepuasan customer ${kepuasan}/5)` : ''}`, c.status, to)
-    await notifyComplaint([c.pic_id, c.dilaporkan_oleh, ...(await complaintTeamIds())].filter((x) => x !== user.id), c, `Status kendala: ${CC_STATUS[to]}`, `oleh ${user.name}`, `s${to}${Date.now()}`)
+    await notifyComplaint([...c.pic_ids, c.dilaporkan_oleh, ...(await complaintTeamIds())].filter((x) => x !== user.id), c, `Status kendala: ${CC_STATUS[to]}`, `oleh ${user.name}`, `s${to}${Date.now()}`)
     await logActivity(request, user, { module: 'Kendala Customer', action: 'update', entity: { type: 'customer_complaint', id: c.id, label: c.nomor }, description: `Status kendala ${c.nomor}: ${label}` })
     return NextResponse.json({ ok: true })
   }

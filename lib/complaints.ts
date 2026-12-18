@@ -30,8 +30,8 @@ export const isMarketing = (user: UserProfile) => user.division.code === 'market
 // Penanganan teknis: semua PPIC & Teknik (staff maupun lead) dan Kepala Produksi (role Lead di divisi Produksi); role Hanya Lihat tidak
 export const isProductionHandler = (user: UserProfile) => user.role.code !== 'viewer'
   && (['ppic', 'teknik'].includes(user.division.code) || user.division.code.startsWith('teknik_') || (user.division.code === 'produksi' && user.role.code === 'lead'))
-export const canProcess = (user: UserProfile, c: { pic_id: number | null; dilaporkan_oleh: number | null }) =>
-  canManageComplaints(user) || isMarketing(user) || isProductionHandler(user) || c.pic_id === user.id || c.dilaporkan_oleh === user.id
+export const canProcess = (user: UserProfile, c: { pic_ids: number[]; dilaporkan_oleh: number | null }) =>
+  canManageComplaints(user) || isMarketing(user) || isProductionHandler(user) || c.pic_ids.includes(user.id) || c.dilaporkan_oleh === user.id
 
 type Row = RowDataPacket & Record<string, unknown>
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
@@ -41,7 +41,9 @@ export const todayWib = () => new Date(Date.now() + 7 * 3600e3).toISOString().sl
 const SELECT = `SELECT c.*, DATE_FORMAT(c.tanggal, '%Y-%m-%d') AS tanggal, DATE_FORMAT(c.target_selesai, '%Y-%m-%d') AS target_selesai,
     up.name AS pic_nama, dp.name AS pic_divisi, ur.name AS pelapor_nama, cu.customer_no,
     (SELECT COUNT(*) FROM note_attachments na WHERE na.owner_type = 'complaint' AND na.owner_id = c.id) AS lampiran,
-    (SELECT MAX(u.created_at) FROM customer_complaint_updates u WHERE u.complaint_id = c.id) AS update_terakhir
+    (SELECT MAX(u.created_at) FROM customer_complaint_updates u WHERE u.complaint_id = c.id) AS update_terakhir,
+    (SELECT GROUP_CONCAT(p.user_id ORDER BY p.urutan, p.user_id) FROM customer_complaint_pics p WHERE p.complaint_id = c.id) AS pic_ids_csv,
+    (SELECT GROUP_CONCAT(pu.name ORDER BY p.urutan, p.user_id SEPARATOR ', ') FROM customer_complaint_pics p JOIN users pu ON pu.id = p.user_id WHERE p.complaint_id = c.id) AS pic_names
   FROM customer_complaints c
   LEFT JOIN users up ON up.id = c.pic_id LEFT JOIN divisions dp ON dp.id = up.division_id
   LEFT JOIN users ur ON ur.id = c.dilaporkan_oleh
@@ -56,7 +58,8 @@ export function serializeComplaint(r: Row) {
     id: Number(r.id), nomor: String(r.nomor), tanggal: String(r.tanggal), customer_id: num(r.customer_id), customer_nama: String(r.customer_nama), customer_no: (r.customer_no as string) ?? null,
     kontak: (r.kontak as string) ?? null, channel: String(r.channel), judul: String(r.judul), kategori: String(r.kategori), prioritas: String(r.prioritas), deskripsi: String(r.deskripsi),
     produk: (r.produk as string) ?? null, item_accurate_id: num(r.item_accurate_id), referensi: (r.referensi as string) ?? null, qty_terdampak: num(r.qty_terdampak), satuan: (r.satuan as string) ?? null,
-    status, pic_id: num(r.pic_id), pic_nama: (r.pic_nama as string) ?? null, pic_divisi: (r.pic_divisi as string) ?? null, divisi_terkait: (r.divisi_terkait as string) ?? null,
+    status, pic_id: num(r.pic_id), pic_ids: r.pic_ids_csv ? String(r.pic_ids_csv).split(',').map(Number) : r.pic_id ? [Number(r.pic_id)] : [],
+    pic_nama: (r.pic_names as string) || ((r.pic_nama as string) ?? null), pic_divisi: (r.pic_divisi as string) ?? null, divisi_terkait: (r.divisi_terkait as string) ?? null,
     target_selesai: target, terlambat: open && !!target && target < today,
     akar_masalah: (r.akar_masalah as string) ?? null, tindakan_perbaikan: (r.tindakan_perbaikan as string) ?? null, tindakan_pencegahan: (r.tindakan_pencegahan as string) ?? null,
     solusi: (r.solusi as string) ?? null, solusi_detail: (r.solusi_detail as string) ?? null, nilai_kompensasi: num(r.nilai_kompensasi),
@@ -88,7 +91,10 @@ export async function listComplaints(params: URLSearchParams) {
   const prioritas = params.get('prioritas')
   if (prioritas && prioritas in CC_PRIORITAS) where.push('c.prioritas = ?'), args.push(prioritas)
   const pic = Number(params.get('pic'))
-  if (Number.isInteger(pic) && pic > 0) where.push('c.pic_id = ?'), args.push(pic)
+  if (Number.isInteger(pic) && pic > 0) {
+    where.push('EXISTS (SELECT 1 FROM customer_complaint_pics p WHERE p.complaint_id = c.id AND p.user_id = ?)')
+    args.push(pic)
+  }
   const q = str(params.get('q'), 100)
   if (q) where.push('(c.nomor LIKE ? OR c.judul LIKE ? OR c.customer_nama LIKE ? OR c.produk LIKE ? OR c.referensi LIKE ? OR c.deskripsi LIKE ?)'), args.push(...Array(6).fill(`%${q}%`))
   const base = where.length ? `WHERE ${where.join(' AND ')}` : ''
@@ -180,11 +186,13 @@ export async function readComplaintInput(body: Record<string, unknown>) {
     else customerNama = String(c.name)
   }
   if (!customerNama) fail(400, 'Pilih atau isi nama customer.')
-  const picId = num(body.pic_id)
-  if (picId) {
-    const [[u]] = await db.query<Row[]>('SELECT id FROM users WHERE id = ? AND is_active = 1', [picId])
-    if (!u) fail(400, 'PIC tidak ditemukan.')
+  // PIC bisa lebih dari satu (pic_ids); pic_id lama tetap diterima. pic_id di tabel = PIC pertama.
+  const picIds = readComplaintPics(body)
+  if (picIds.length) {
+    const [found] = await db.query<Row[]>('SELECT id FROM users WHERE id IN (?) AND is_active = 1', [picIds])
+    if (found.length !== picIds.length) fail(400, 'PIC tidak ditemukan.')
   }
+  const picId = picIds[0] ?? null
   const qty = num(body.qty_terdampak)
   if (qty !== null && (!Number.isFinite(qty) || qty < 0 || qty > 1e12)) fail(400, 'Jumlah terdampak tidak valid.')
   return {
@@ -195,6 +203,14 @@ export async function readComplaintInput(body: Record<string, unknown>) {
     qty_terdampak: qty, satuan: str(body.satuan, 40) || null, pic_id: picId, divisi_terkait: str(body.divisi_terkait, 80) || null,
     target_selesai: date(body.target_selesai, 'Target selesai') ?? addDays(tanggal, CC_SLA_DAYS[prioritas]),
   }
+}
+export const readComplaintPics = (body: Record<string, unknown>) =>
+  [...new Set((Array.isArray(body.pic_ids) ? body.pic_ids : body.pic_id ? [body.pic_id] : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 20)
+
+// Simpan daftar PIC (urutan sesuai pilihan; dipanggil setelah readComplaintInput memvalidasi)
+export async function saveComplaintPics(complaintId: number, picIds: number[]) {
+  await db.query('DELETE FROM customer_complaint_pics WHERE complaint_id = ?', [complaintId])
+  if (picIds.length) await db.query('INSERT INTO customer_complaint_pics (complaint_id, user_id, urutan) VALUES ?', [picIds.map((id, i) => [complaintId, id, i])])
 }
 
 // Isian penanganan (akar masalah, tindakan, solusi, kompensasi)

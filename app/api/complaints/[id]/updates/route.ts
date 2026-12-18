@@ -12,6 +12,6 @@ export const POST = handle(async (request: Request, ctx: Ctx) => {
   const body = await readJson(request)
   const pesan = str(body.pesan, 5000) || fail(400, 'Tulis catatan / komentar.')
   await addUpdate(c.id, user.id, body.jenis === 'tindakan' ? 'tindakan' : 'komentar', pesan!)
-  await notifyComplaint([c.pic_id, c.dilaporkan_oleh, ...(await complaintTeamIds())].filter((x) => x !== user.id), c, `${user.name} menambah catatan`, pesan!.slice(0, 120), `c${Date.now()}`)
+  await notifyComplaint([...c.pic_ids, c.dilaporkan_oleh, ...(await complaintTeamIds())].filter((x) => x !== user.id), c, `${user.name} menambah catatan`, pesan!.slice(0, 120), `c${Date.now()}`)
   return NextResponse.json({ ok: true })
 })
