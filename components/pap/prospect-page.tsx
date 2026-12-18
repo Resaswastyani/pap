@@ -11,6 +11,7 @@ import {
 import { QuotationForm } from './quotation-page'
 import { loadProspectTeknik, TechAnalysisView, TeknikMintaCheck, TeknikSpecPanel, teknikForSave, uploadTeknikFiles, type TeknikSpec } from './tech-analysis'
 import { DesignForm, SampleForm } from './request-page'
+import { DesignLinkList, DesignThumb, type CustomerDesign, type DesignLink } from './customer-page'
 import { AttachmentInput, AttachmentPanel, emptyAttachments, NoteFiles, pendingCount, uploadNoteAttachments, uploadPendingAttachments, type NoteAttachment, type PendingAttachments } from './attachments'
 import { api, askReason, Field, formatDate, Modal, Notice, Pager, RowActions, useQuickAction, confirmDialog, FreshBadge } from './ui'
 
@@ -629,11 +630,16 @@ function ProspectDetail({ id, autoEdit = false, user, users, onClose, onEdit, on
   const [checkin, setCheckin] = useState<Visit | null>(null)
   const [editVisit, setEditVisit] = useState<Visit | null>(null)
   const editOpened = useRef(false)
+  // Desain hasil request desain yang sudah disetujui customer
+  const [designs, setDesigns] = useState<CustomerDesign[]>([])
+  const [designLinks, setDesignLinks] = useState<DesignLink[]>([])
 
   const load = useCallback(async () => {
     try {
-      const res = await api<{ item: Prospect; activities: Activity[]; visits: Visit[]; canEdit: boolean; canFollowUp?: boolean; canSupervise: boolean }>(`/api/prospects/${id}`)
+      const res = await api<{ item: Prospect; designs?: CustomerDesign[]; designLinks?: DesignLink[]; activities: Activity[]; visits: Visit[]; canEdit: boolean; canFollowUp?: boolean; canSupervise: boolean }>(`/api/prospects/${id}`)
       setItem(res.item)
+      setDesigns(res.designs ?? [])
+      setDesignLinks(res.designLinks ?? [])
       setActivities(res.activities)
       setVisits(res.visits)
       setCanEdit(res.canEdit)
@@ -765,6 +771,26 @@ function ProspectDetail({ id, autoEdit = false, user, users, onClose, onEdit, on
         <TechAnalysisView user={user} prospectId={item.id} compact allowCreate={false} prefill={{ prospect_id: item.id, nama_customer: item.nama_usaha, products: (item.products ?? []).map((p) => ({ label: p.label, jenis_plastik: p.jenis_plastik, qty_kg: p.qty_kg, catatan: p.catatan })) }} />
 
         <AttachmentPanel title="Foto Produk / lampiran" basePath={`/api/prospects/${item.id}/attachments`} fileBase="/api/prospects/attachments" canAdd={canEdit} currentUserId={user.id} isAdmin={user.role.isAdmin} allowVideo />
+
+        {designs.length + designLinks.length > 0 && (
+          <section className="pap-detail-section">
+            <h3>Desain disetujui ({designs.length + designLinks.length})</h3>
+            <DesignLinkList links={designLinks} />
+            {designs.length > 0 && (
+              <ul className="pap-cust-designs">
+                {designs.map((file) => (
+                  <li key={file.id}>
+                    <a href={`/api/products/files/${file.id}`} target="_blank" rel="noopener noreferrer" title={`${file.product_name} · ${file.name}`}>
+                      <DesignThumb file={file} />
+                      <strong>{file.product_name}</strong>
+                      <small>{[file.nomor, file.name].filter(Boolean).join(' · ')}</small>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         {visits.length > 0 && (
           <section className="pap-detail-section">

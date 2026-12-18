@@ -151,7 +151,7 @@ export function RepeatOrderPage({ user, focusId }: { user: UserProfile; focusId?
         </div>
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         <div className="pap-table-wrap">
-          <table>
+          <table className="pap-customer-table">
             <thead><tr><th>Customer</th><th>Riwayat order</th><th>Perkiraan order</th><th>PIC</th><th>Follow-up</th><th>Status</th><th aria-label="Aksi" /></tr></thead>
             <tbody>
               {items.map((r) => (

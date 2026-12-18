@@ -273,6 +273,13 @@ const CARD_TABLES = '.pap-table-wrap table:not(.pap-perm-table):not(.pap-shift-t
 const SHORT_TEXT = 26
 function markShortText(cell: Element) {
   const leaves = [...cell.querySelectorAll('*')].filter((el) => !el.children.length && el.tagName !== 'svg' && el.tagName !== 'path')
+  // Kolom yang sengaja diberi lebar maksimal (CSS max-width) harus boleh turun baris: tanpa penanda teks pendek,
+  // agar nama ±20-26 huruf tidak meluber menimpa kolom sebelahnya
+  if (getComputedStyle(cell).maxWidth !== 'none') {
+    cell.removeAttribute('data-nw')
+    for (const el of leaves) el.removeAttribute('data-nw')
+    return
+  }
   const short = (text: string | null) => (text ?? '').trim().length <= SHORT_TEXT
   for (const el of leaves) el.toggleAttribute('data-nw', !!el.textContent?.trim() && short(el.textContent))
   // Sel berisi teks langsung + baris kecil (mis. nama lalu NIP): tidak patah bila setiap barisnya pendek.

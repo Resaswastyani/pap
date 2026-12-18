@@ -302,6 +302,26 @@ export async function publishDesignToProduct(design: RowDataPacket, fileId: numb
   return productId
 }
 
+// Desain hasil request desain klise yang disetujui customer, untuk detail Prospek / Customer:
+// files = file desain di Data Produk (produk hasil request tsb), links = desain yang disetujui lewat link (tanpa file)
+export async function approvedDesigns(column: 'prospect_id' | 'customer_id', id: number) {
+  const [files] = await db.query<RowDataPacket[]>(
+    `SELECT f.id, f.product_id, f.name, f.mime, f.created_at, COALESCE(p.nama, d.judul) AS product_name, d.nomor
+     FROM design_requests d JOIN customer_product_files f ON f.product_id = d.product_id LEFT JOIN customer_products p ON p.id = d.product_id
+     WHERE d.${column} = ? AND d.status = 'disetujui' AND d.kategori <> 'konten' ORDER BY f.created_at DESC, f.id DESC LIMIT 60`,
+    [id],
+  )
+  const [links] = await db.query<RowDataPacket[]>(
+    `SELECT d.id, d.nomor, d.judul, r.url, r.name, d.updated_at FROM design_requests d
+     JOIN design_request_files r ON r.design_id = d.id AND r.kind = 'desain' AND r.url IS NOT NULL
+     WHERE d.${column} = ? AND d.status = 'disetujui' AND d.final_file_id IS NULL AND d.kategori <> 'konten'
+       AND r.id = (SELECT MAX(r2.id) FROM design_request_files r2 WHERE r2.design_id = d.id AND r2.kind = 'desain' AND r2.url IS NOT NULL)
+     ORDER BY d.updated_at DESC LIMIT 30`,
+    [id],
+  )
+  return { files, links }
+}
+
 // Dipanggil saat prospek dijadikan customer: request & produk hasil desain ikut terhubung ke customer
 export async function attachRequestsToCustomer(prospectId: number, customerId: number) {
   await db.query('UPDATE sample_requests SET customer_id = ? WHERE prospect_id = ? AND customer_id IS NULL', [customerId, prospectId])

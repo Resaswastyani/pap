@@ -1,3 +1,4 @@
+import { approvedDesigns } from '@/lib/requests'
 import type { RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { syncProspectAnalyses } from '@/lib/tech-analysis'
@@ -26,7 +27,9 @@ export const GET = handle(async (_request: Request, { params }: Ctx) => {
   )
   const notes = await withNoteAttachments('activity', activities as (RowDataPacket & { id: number })[])
   const [visits] = await db.query<RowDataPacket[]>(`${VISIT_SELECT} WHERE v.prospect_id = ? ORDER BY v.jadwal DESC`, [prospect.id])
-  return NextResponse.json({ item: { ...prospect, products: await loadProspectProducts(prospect.id) }, activities: notes, visits: visits.map(serializeVisit), canEdit: canEditProspect(user, prospect as never), canFollowUp: canFollowUpProspect(user, prospect as never), canSupervise: canActProspect(user) })
+  // Desain hasil request desain yang disetujui customer (file di Data Produk + desain lewat link)
+  const designs = await approvedDesigns('prospect_id', prospect.id)
+  return NextResponse.json({ item: { ...prospect, products: await loadProspectProducts(prospect.id) }, designs: designs.files, designLinks: designs.links, activities: notes, visits: visits.map(serializeVisit), canEdit: canEditProspect(user, prospect as never), canFollowUp: canFollowUpProspect(user, prospect as never), canSupervise: canActProspect(user) })
 })
 
 // Ubah data prospek, sales/maintenance, status, atau jadwal follow-up (field yang dikirim saja)

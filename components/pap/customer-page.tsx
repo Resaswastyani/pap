@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, FileText, ImageIcon, Mail, MapPin, Pencil, Phone, Plus, Repeat, Search, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, ImageIcon, Link2, Mail, MapPin, Pencil, Phone, Plus, Repeat, Search, UserMinus, UserPlus, Users } from 'lucide-react'
 import { SECTOR_LABEL, SECTORS, type SectorKey } from '@/lib/sectors'
 import type { UserProfile } from '@/lib/users'
 import { AccurateSyncBar, formatRupiah } from './accurate'
@@ -55,10 +55,11 @@ function DriveThumb({ file }: { file: DriveDesign }) {
   )
 }
 
-type CustomerDesign = { id: number; product_id: number; name: string; mime: string; created_at: string; product_name: string }
+export type CustomerDesign = { id: number; product_id: number; name: string; mime: string; created_at: string; product_name: string; nomor?: string | null }
+export type DesignLink = { id: number; nomor: string; judul: string; url: string; name: string | null }
 
 // Gambar mini desain: gambar langsung, PDF dirender halaman pertamanya
-function DesignThumb({ file }: { file: CustomerDesign }) {
+export function DesignThumb({ file }: { file: CustomerDesign }) {
   const url = `/api/products/files/${file.id}`
   const isPdf = file.mime === 'application/pdf'
   const [pdfImage, setPdfImage] = useState<string | null>(null)
@@ -77,6 +78,18 @@ function DesignThumb({ file }: { file: CustomerDesign }) {
         ? <img src={src} alt={file.name} loading="lazy" onError={() => setFailed(true)} />
         : isPdf && !failed ? <span className="pap-muted">Memuat…</span> : isPdf ? <FileText /> : <ImageIcon />}
     </span>
+  )
+}
+
+// Desain disetujui lewat link (Google Drive / Canva, dll.): tanpa file sehingga tidak masuk Data Produk
+export function DesignLinkList({ links }: { links: DesignLink[] }) {
+  if (!links.length) return null
+  return (
+    <ul className="pap-design-link-list">
+      {links.map((l) => (
+        <li key={l.id}><a href={l.url} target="_blank" rel="noopener noreferrer"><Link2 className="pap-inline-icon" /> <strong>{l.judul}</strong> <small>{l.nomor}{l.name ? ` · ${l.name}` : ''} · buka link desain</small></a></li>
+      ))}
+    </ul>
   )
 }
 
@@ -296,6 +309,7 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [products, setProducts] = useState<CustomerProduct[]>([])
   const [designs, setDesigns] = useState<CustomerDesign[]>([])
+  const [designLinks, setDesignLinks] = useState<DesignLink[]>([])
   const [driveDesigns, setDriveDesigns] = useState<DriveDesign[]>([])
   const [can, setCan] = useState<{ edit: boolean; product: boolean; cycle?: boolean }>({ edit: false, product: false })
   const [error, setError] = useState('')
@@ -304,11 +318,12 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
 
   const load = useCallback(async () => {
     try {
-      const res = await api<{ item: Customer; invoices: Invoice[]; products: CustomerProduct[]; designs: CustomerDesign[]; driveDesigns: DriveDesign[]; can: { edit: boolean; product: boolean; cycle?: boolean } }>(`/api/customers/${id}`)
+      const res = await api<{ item: Customer; invoices: Invoice[]; products: CustomerProduct[]; designs: CustomerDesign[]; designLinks?: DesignLink[]; driveDesigns: DriveDesign[]; can: { edit: boolean; product: boolean; cycle?: boolean } }>(`/api/customers/${id}`)
       setItem(res.item)
       setInvoices(res.invoices)
       setProducts(res.products)
       setDesigns(res.designs)
+      setDesignLinks(res.designLinks ?? [])
       setDriveDesigns(res.driveDesigns)
       setCan(res.can)
     } catch (e) {
@@ -362,7 +377,8 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
         ) : <p className="pap-muted">Belum ada data produk untuk customer ini.</p>}
       </section>
       <section className="pap-detail-section">
-        <h3>Desain produk ({driveDesigns.length + designs.length})</h3>
+        <h3>Desain produk ({driveDesigns.length + designs.length + designLinks.length})</h3>
+        <DesignLinkList links={designLinks} />
         {driveDesigns.length + designs.length > 0 ? (
           <ul className="pap-cust-designs">
             {driveDesigns.map((file) => (
@@ -384,7 +400,7 @@ function CustomerDetail({ id, onClose, onEdit, onChanged }: { id: number; onClos
               </li>
             ))}
           </ul>
-        ) : <p className="pap-muted">Belum ada desain. Desain diambil otomatis dari Master Data › Logo & Desain (folder brand yang cocok dengan customer ini) dan dari file desain di Data Produk.</p>}
+        ) : designLinks.length ? null : <p className="pap-muted">Belum ada desain. Desain diambil otomatis dari Master Data › Logo & Desain (folder brand yang cocok dengan customer ini) dan dari file desain di Data Produk.</p>}
       </section>
       <section className="pap-detail-section">
         <h3>Faktur terakhir ({invoices.length})</h3>

@@ -1,3 +1,4 @@
+import { approvedDesigns } from '@/lib/requests'
 import type { RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { fail, handle, int, readJson, requireUser } from '@/lib/api'
@@ -44,8 +45,11 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
      WHERE customer_id = ? ORDER BY modified_at DESC LIMIT 60`,
     [customer.id],
   )
+  // Desain yang disetujui customer lewat link (tanpa file, tidak masuk Data Produk)
+  const { links: designLinks } = await approvedDesigns('customer_id', customer.id)
   return NextResponse.json({
     designs,
+    designLinks,
     driveDesigns: driveDesigns.map((row) => ({ ...row, has_thumbnail: !!row.has_thumbnail })),
     item: { ...customer, order_count: Number(customer.order_count), total_amount: Number(customer.total_amount) },
     invoices: invoices.map((row) => ({ ...row, total_amount: row.total_amount === null ? null : Number(row.total_amount) })),

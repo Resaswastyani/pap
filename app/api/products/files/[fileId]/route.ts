@@ -11,7 +11,8 @@ type FileRow = RowDataPacket & { id: number; product_id: number; name: string; m
 // Lihat / cetak / unduh desain. ?download=1 untuk mengunduh, selain itu tampil di browser (bisa langsung dicetak)
 export const GET = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
-  requireMenu(user, canViewProducts(user))
+  // Data Produk / Customer, atau Prospek (desain hasil request desain tampil di detail prospek)
+  requireMenu(user, canViewProducts(user) || user.menus.includes('prospek' as never))
   const id = int((await ctx.params).fileId) ?? fail(404, 'File tidak ditemukan.')
   const [[file]] = await db.query<FileRow[]>('SELECT id, product_id, name, mime, size, data FROM customer_product_files WHERE id = ?', [id])
   if (!file) fail(404, 'File tidak ditemukan.')

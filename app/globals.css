@@ -4134,7 +4134,8 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
   .pap-design-table td.pap-dsn-judul .pap-cell-title { display:block; line-height:1.4; }
   .pap-design-table td.pap-dsn-judul .pap-cell-title .pap-fresh { display:inline-flex; margin-left:6px; }
   .pap-design-table td.pap-dsn-judul .pap-chip { display:table; margin-top:4px; }
-  .pap-design-table td.pap-dsn-untuk { min-width:100px; max-width:170px; overflow-wrap:anywhere; }
+  /* Untuk: boleh turun baris walau ditandai teks pendek (data-nw), agar nama ±26 huruf tidak menimpa kolom Diajukan */
+  .pap-design-table td.pap-dsn-untuk, .pap-design-table td.pap-dsn-untuk[data-nw], .pap-design-table td.pap-dsn-untuk [data-nw] { min-width:100px; max-width:170px; white-space:normal; overflow-wrap:anywhere; }
   .pap-design-table td:nth-child(6), .pap-design-table td:nth-child(7) { white-space:nowrap; }
 }
 @media (min-width:801px) and (max-width:1280px) {
@@ -4264,7 +4265,8 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
   .pap-pl-table td.pap-pl-produk .pap-cell-title .pap-fresh { display:inline-flex; margin-left:6px; vertical-align:1px; }
   .pap-pl-table td.pap-pl-cust { min-width:110px; max-width:200px; overflow-wrap:anywhere; }
 }
-@media (min-width:801px) and (max-width:1280px) {
+/* Laptop s.d. 1440px (termasuk 1366px): tata letak ringkas agar kolom Desain tidak tertutup kolom Aksi yang menempel */
+@media (min-width:801px) and (max-width:1440px) {
   .pap-table-wrap .pap-pl-table th, .pap-table-wrap .pap-pl-table td { padding-left:9px; padding-right:9px; }
   .pap-pl-table td.pap-pl-produk { min-width:180px; max-width:250px; }
   .pap-pl-table td.pap-pl-cust { max-width:150px; }
@@ -4332,3 +4334,22 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 @media (max-width:800px) {
   .pap-hb-range { width:150px; }
 }
+
+/* Customer (Repeat Order): tabel muat di laptop agar kolom Status tidak tertutup kolom aksi yang menempel di kanan.
+   Jarak tepi sel lebih rapat, nama customer & baris kecil (riwayat, follow-up) boleh turun baris. */
+@media (min-width:801px) {
+  .pap-table-wrap .pap-customer-table th, .pap-table-wrap .pap-customer-table td { padding-left:10px; padding-right:10px; }
+  .pap-table-wrap .pap-customer-table th:first-child, .pap-table-wrap .pap-customer-table td:first-child { padding-left:20px; }
+  .pap-table-wrap .pap-customer-table td:first-child { min-width:170px; max-width:230px; }
+  .pap-table-wrap .pap-customer-table td:first-child .pap-cell-title { white-space:normal; }
+  .pap-table-wrap .pap-customer-table td:nth-child(2) .pap-cell-sub { white-space:normal; max-width:190px; }
+  .pap-table-wrap .pap-customer-table td:nth-child(4) { white-space:normal; max-width:110px; }
+  .pap-table-wrap .pap-customer-table td:nth-child(5) { max-width:150px; }
+  .pap-table-wrap .pap-customer-table td:nth-child(5) .pap-cell-sub, .pap-table-wrap .pap-customer-table td:nth-child(5) [data-nw] { white-space:normal; }
+}
+
+/* Desain disetujui lewat link (detail Prospek / Customer) */
+.pap-design-link-list { margin:0 0 10px; padding:0; list-style:none; display:grid; gap:6px; }
+.pap-design-link-list a { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:8px 10px; border:1px solid var(--pap-border); border-radius:10px; color:var(--pap-text); text-decoration:none; font-size:13px; }
+.pap-design-link-list a:hover { border-color:var(--pap-accent); background:rgb(var(--pap-accent-rgb) / .05); }
+.pap-design-link-list small { color:var(--pap-muted); font-size:12px; }
