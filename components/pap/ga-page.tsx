@@ -219,7 +219,7 @@ export function GaDataPage({ user, focusId }: { user: UserProfile; focusId?: num
           )}
         </div>
         <div className="pap-table-wrap">
-          <table>
+          <table className={`pap-ga-${tab}-table`}>
             {tab === 'hp' && <>
               <thead><tr><th>Nomor</th><th>Provider</th><th>Masa aktif</th><th>Bayar {year}</th>{manage && <th className="pap-actions-col">Aksi</th>}</tr></thead>
               <tbody>

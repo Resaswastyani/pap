@@ -56,7 +56,7 @@ export function ExpeditionList() {
         <div className="pap-filters"><label className="pap-filter-search"><Search /><input value={tujuan} onChange={(e) => setTujuan(e.target.value)} placeholder="Cari kota tujuan atau nama ekspedisi..." /></label></div>
         <div className="pap-table-wrap">
           <table>
-            <thead><tr><th>Tujuan</th><th>Ekspedisi</th><th className="pap-num">Tarif / kg</th><th>Minimal</th><th>Estimasi</th><th>Kontak</th>{canEdit && <th aria-label="Aksi" />}</tr></thead>
+            <thead><tr><th>Tujuan</th><th>Ekspedisi</th><th className="pap-num">Tarif / kg</th><th>Minimal</th><th>Estimasi</th><th>Kontak</th>{canEdit && <th className="pap-actions-col" aria-label="Aksi" />}</tr></thead>
             <tbody>
               {paged.items.map((e) => (
                 <tr key={e.id} className={e.aktif ? '' : 'pap-row-muted'}>
@@ -66,7 +66,7 @@ export function ExpeditionList() {
                   <td>{e.minimal_kg ? `${e.minimal_kg} kg` : '—'}</td>
                   <td>{e.estimasi_hari ? `${e.estimasi_hari} hari` : '—'}</td>
                   <td>{[e.kontak, e.telepon].filter(Boolean).join(' · ') || '—'}<div className="pap-cell-sub">Diperbarui {formatDate(e.updated_at)}</div></td>
-                  {canEdit && <td><button className="pap-icon-button" aria-label={`Edit ${e.nama}`} onClick={() => setForm(e)}><Pencil /></button></td>}
+                  {canEdit && <td className="pap-actions-cell"><button className="pap-icon-button" aria-label={`Edit ${e.nama}`} onClick={() => setForm(e)}><Pencil /></button></td>}
                 </tr>
               ))}
             </tbody>

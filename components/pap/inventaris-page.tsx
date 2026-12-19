@@ -162,7 +162,7 @@ export function InventarisPage({ focusId, embedded = false }: { user: UserProfil
         {error && <div className="pap-card-notice"><Notice onClose={() => setError('')}>{error}</Notice></div>}
         {view === 'harga' ? <PriceTable items={items} loading={loading} manage={can.manage} onOpen={setDetailId} onEdit={setForm} /> : <>
         <div className="pap-table-wrap">
-          <table>
+          <table className="pap-inv-table">
             <thead><tr><th>Barang</th><th>Kategori</th><th className="pap-num">Jumlah</th><th>Lokasi</th><th>Pemegang</th><th>Kondisi</th><th>Harga beli / pajak</th><th className="pap-actions-col">Aksi</th></tr></thead>
             <tbody>
               {paged.items.map((i) => (

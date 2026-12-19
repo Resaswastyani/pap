@@ -28,8 +28,10 @@ const log = (msg) => appendFileSync(LOG, `${new Date().toISOString()} ${msg}\n`)
 const pad = (n) => String(n).padStart(2, '0')
 const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
 
-// Password DB tidak muncul di argumen proses: dibaca dari file env server ke MYSQL_PWD
-const REMOTE = `set -e -o pipefail; set -a; . '${remoteEnv}'; set +a; MYSQL_PWD="$DB_PASSWORD" mariadb-dump -h "\${DB_HOST:-127.0.0.1}" -u "$DB_USER" --single-transaction --quick --routines --triggers --events --hex-blob --default-character-set=utf8mb4 "$DB_NAME" | gzip -6`
+// Password DB tidak muncul di argumen proses: dibaca dari file env server ke MYSQL_PWD.
+// Dump ditulis dulu ke file sementara di server, baru dikirim: kalau langsung dialirkan lewat SSH,
+// koneksi laptop yang lambat membuat mariadb-dump tertahan > net_write_timeout dan diputus server.
+const REMOTE = `set -e -o pipefail; set -a; . '${remoteEnv}'; set +a; T=$(mktemp /var/tmp/pap-backup.XXXXXX.sql.gz); trap 'rm -f "$T"' EXIT; MYSQL_PWD="$DB_PASSWORD" mariadb-dump -h "\${DB_HOST:-127.0.0.1}" -u "$DB_USER" --single-transaction --quick --routines --triggers --events --hex-blob --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 > "$T"; cat "$T"`
 
 function dump(file) {
   return new Promise((ok, fail) => {

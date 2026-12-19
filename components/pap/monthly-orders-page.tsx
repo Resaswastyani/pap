@@ -128,7 +128,7 @@ export function MonthlyOrdersPage(_props: { user: UserProfile }) {
                 {pagedBelum.items.map((b) => (
                   <tr key={b.customer_id}>
                     <td><CustomerCell name={b.name} sub={b.customer_no ?? ''} /></td>
-                    <td className="pap-nowrap">{b.phone ? <a href={waLink(b.phone)} target="_blank" rel="noreferrer">{b.phone}</a> : '—'}</td>
+                    <td className="pap-mo-phone">{b.phone ? <a href={waLink(b.phone)} target="_blank" rel="noreferrer">{b.phone}</a> : '—'}</td>
                     <td className="pap-num"><span className="pap-mo-count">{b.so_count}</span></td>
                     <td className="pap-num pap-nowrap"><strong className="pap-mo-nilai">{formatRupiah(b.nilai)}</strong></td>
                     <td className="pap-nowrap">{formatDate(b.terakhir)}</td>

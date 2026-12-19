@@ -4355,3 +4355,47 @@ html[data-pap-tint]:not([data-pap-grad-off]) .pap-nav-item.active::before { back
 .pap-design-link-list a { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:8px 10px; border:1px solid var(--pap-border); border-radius:10px; color:var(--pap-text); text-decoration:none; font-size:13px; }
 .pap-design-link-list a:hover { border-color:var(--pap-accent); background:rgb(var(--pap-accent-rgb) / .05); }
 .pap-design-link-list small { color:var(--pap-muted); font-size:12px; }
+/* Master Data › Produk Packaging: muat di layar laptop tanpa kolom Status tertutup kolom Aksi */
+@media (min-width:801px) {
+  .pap-table-wrap .pap-packaging-table td:nth-child(2) { min-width:170px; max-width:220px; }
+  .pap-table-wrap .pap-packaging-table td:nth-child(2) .pap-cell-title { white-space:normal; }
+  .pap-table-wrap .pap-packaging-table td:nth-child(4) { max-width:130px; white-space:normal; }
+}
+/* Laptop & tablet landscape (801–1440px): tabel lebih rapat agar muat tanpa tertutup kolom Aksi —
+   jarak kolom lebih kecil, judul kolom boleh 2 baris, kolom judul baris tidak dipaksa 240px */
+@media (min-width:801px) and (max-width:1440px) {
+  .pap-table-wrap th, .pap-table-wrap td { padding-left:10px; padding-right:10px; }
+  .pap-table-wrap th:first-child, .pap-table-wrap td:first-child { padding-left:14px; }
+  .pap-table-wrap th:last-child, .pap-table-wrap td:last-child { padding-right:14px; }
+  .pap-table-wrap th { white-space:normal; }
+  .pap-table-wrap td:has(> .pap-cell-title) { min-width:170px; }
+}
+/* HP & tablet (≤800px, tabel jadi kartu): sel Aksi selebar kartu, tombol Detail / Ubah / Hapus berjajar tanpa teks patah
+   (sebelumnya mewarisi width:1% dari tampilan desktop sehingga tombol terjepit: "De-tai-l") */
+@media (max-width:800px) {
+  .pap-table-wrap table:not(.pap-perm-table):not(.pap-shift-table):not(.pap-fin-list) td.pap-actions-cell { width:auto; padding-left:0; text-align:left; white-space:normal; }
+  .pap-table-wrap table:not(.pap-perm-table):not(.pap-shift-table):not(.pap-fin-list) td.pap-actions-cell::before { display:none; }
+  .pap-table-wrap td.pap-actions-cell .pap-row-actions { display:flex; flex-wrap:wrap; width:100%; gap:8px; }
+  .pap-table-wrap td.pap-actions-cell .pap-row-actions > * { flex:1 1 auto; justify-content:center; white-space:nowrap; overflow-wrap:normal; }
+}
+@media (max-width:800px) { .pap-activity-device { white-space:normal; align-items:flex-start; } }
+/* Kolom-kolom yang membuat tabel melebar di laptop / tablet (hasil cek semua tabel) */
+.pap-table-wrap td.pap-mo-phone { min-width:120px; max-width:200px; white-space:normal; overflow-wrap:anywhere; }
+@media (min-width:801px) and (max-width:1599px) {
+  /* Quotation: nomor penawaran tidak perlu selebar 240px */
+  .pap-table-wrap .pap-quote-table td:first-child { min-width:0; }
+  .pap-table-wrap .pap-quote-table td:first-child .pap-cell-title { white-space:nowrap; }
+  .pap-table-wrap .pap-quote-table td:nth-child(2) { min-width:160px; }
+  /* Inventaris › Langganan: email penanggung jawab boleh turun baris */
+  .pap-table-wrap .pap-ga-langganan-table td:nth-child(6) { max-width:180px; }
+  .pap-table-wrap .pap-ga-langganan-table td:nth-child(6) .pap-cell-sub { white-space:normal; overflow-wrap:anywhere; }
+  .pap-table-wrap .pap-ga-langganan-table td:nth-child(2) { max-width:150px; white-space:normal; }
+  /* Inventaris lainnya: lokasi panjang turun baris */
+  .pap-table-wrap .pap-inv-table td:nth-child(4) { max-width:140px; white-space:normal; }
+  /* Log aktivitas: pelaku tidak perlu 240px, perangkat boleh turun baris */
+  .pap-table-wrap .pap-activity-table td:nth-child(2) { min-width:130px; }
+  .pap-table-wrap .pap-activity-table td:nth-child(6) .pap-activity-device { white-space:normal; align-items:flex-start; max-width:170px; }
+  .pap-table-wrap .pap-activity-table td:nth-child(6) [data-nw] { white-space:normal; }
+  .pap-table-wrap .pap-activity-table td:nth-child(5) { min-width:200px; }
+  .pap-table-wrap .pap-activity-table td:nth-child(3) { white-space:normal; max-width:110px; }
+}

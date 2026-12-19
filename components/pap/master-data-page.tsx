@@ -325,8 +325,8 @@ function PackagingTypes() {
       <div className="pap-table-card">
         <div className="pap-card-head"><div><h2>Daftar produk packaging</h2><p>{canManage ? 'Admin & Super Admin dapat menambah dan mengubah.' : 'Hanya melihat. Perubahan dilakukan Admin.'}</p></div></div>
         <div className="pap-table-wrap">
-          <table>
-            <thead><tr><th>Kode</th><th>Produk</th><th>Bahan</th><th>Proses</th><th>Ketebalan</th><th>Kegunaan</th><th className="pap-num">Data produk</th><th>Status</th>{canManage && <th aria-label="Aksi" />}</tr></thead>
+          <table className="pap-packaging-table">
+            <thead><tr><th>Kode</th><th>Produk</th><th>Bahan</th><th>Proses</th><th>Ketebalan</th><th>Kegunaan</th><th className="pap-num">Data produk</th><th>Status</th>{canManage && <th className="pap-actions-col" aria-label="Aksi" />}</tr></thead>
             <tbody>
               {items.map((t) => (
                 <tr key={t.id}>
@@ -338,7 +338,7 @@ function PackagingTypes() {
                   <td><div className="pap-clamp">{t.kegunaan ?? '—'}</div></td>
                   <td className="pap-num">{t.product_count}</td>
                   <td><span className={`pap-status ${t.status === 'aktif' ? 'success' : 'neutral'}`}>{t.status === 'aktif' ? 'Aktif' : 'Nonaktif'}</span></td>
-                  {canManage && <td><button className="pap-icon-button" aria-label={`Edit ${t.nama}`} onClick={() => setForm(t)}><Pencil /></button></td>}
+                  {canManage && <td className="pap-actions-cell"><button className="pap-icon-button" aria-label={`Edit ${t.nama}`} onClick={() => setForm(t)}><Pencil /></button></td>}
                 </tr>
               ))}
             </tbody>
