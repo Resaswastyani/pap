@@ -60,7 +60,7 @@ export function techAnalysisHtml(a: TechAnalysis, doc: Record<string, string>, l
   <tbody>${a.proses.map((p) => `<tr class="${p.dipakai ? 'on' : ''}"><td class="ck">${p.dipakai ? '&#9745;' : '&#9744;'}</td><td class="m">${esc(p.mesin)}</td><td class="k">${p.kec_label ? `${esc(p.kec_label)} = ` : ''}${p.kecepatan ? `<b>${esc(p.kecepatan)}</b>` : ''}</td><td class="k2">${p.kec_roto_max ? `<b>${esc(p.kec_roto_max)}</b>` : ''}</td><td class="k3">${p.warna ? `<b>${esc(p.warna)}</b>` : ''}</td><td class="k3">${p.jalur ? esc(p.jalur) : ''}</td><td class="k3">${p.tumpuk ? esc(p.tumpuk) : ''}</td><td>${br(p.keterangan)}</td><td class="r">${p.produktivitas !== null ? `<b>${n(p.produktivitas)}</b>` : ''}</td></tr>`).join('')}
   <tr><td class="ck">&#9744;</td><td class="m">&nbsp;</td><td class="k"></td><td class="k2"></td><td class="k3"></td><td class="k3"></td><td class="k3"></td><td></td><td class="r"></td></tr>
   <tr><td class="ck">&#9744;</td><td class="m">&nbsp;</td><td class="k"></td><td class="k2"></td><td class="k3"></td><td class="k3"></td><td class="k3"></td><td></td><td class="r"></td></tr></tbody>
-  ${used.length ? `<tfoot><tr><td></td><td colspan="6"><b>${used.length} proses dipakai</b></td><td class="r"><b>${totalProd ? n(totalProd) : ''}</b></td></tr></tfoot>` : ''}
+  ${used.length ? `<tfoot><tr><td></td><td colspan="7"><b>${used.length} proses dipakai</b></td><td class="r"><b>${totalProd ? n(totalProd) : ''}</b></td></tr></tfoot>` : ''}
 </table>`
   // Dari Sales Order (PPIC): formulir "Rekomendasi Proses Produksi" Dept Tehnik (satu halaman + gambar produk)
   if (a.sumber === 'ppic') return rekomendasiHtml(a, kop, procTable, ttd) + gambarPages(a, gambar, thumbs, TITLE_SO)
@@ -156,8 +156,8 @@ ${kop}
   ${r('<b>Campuran Bahan Baku</b> <i>(diisi PPIC)</i>', br(a.campuran_bahan))}
   ${r('<b>Aturan Packing</b> <i>(diisi PPIC)</i>', br(a.aturan_packing))}
   ${r('<b>Diajukan oleh</b> <i>(diisi PPIC)</i>', ttd.tgl('pengaju', a.tanggal_serah), ttd.nama('pengaju', a.created_name), paraf('pengaju', false))}
-  ${r('<b>Dibuat oleh</b> <i>(diisi Tehnik)</i>', ttd.tgl('teknik', a.teknik_at), ttd.nama('teknik', a.teknik_name), paraf('teknik', !!a.teknik_name))}
-  ${r('<b>Disetujui</b> <i>(diisi Direksi / Opr Mgr)</i>', ttd.tgl('direksi', a.direksi_at), ttd.nama('direksi', a.direksi_name), paraf('direksi', !!a.direksi_name))}
+  ${r('<b>Dibuat oleh</b> <i>(diisi Tehnik)</i>', ttd.tgl('teknik', a.teknik_at), ttd.nama('teknik', a.teknik_name).replace(/\.{20,}/, '.'.repeat(20)), paraf('teknik', !!a.teknik_name))}
+  ${r('<b>Disetujui</b> <i>(diisi Direksi / Opr Mgr)</i>', ttd.tgl('direksi', a.direksi_at), ttd.nama('direksi', a.direksi_name).replace(/\.{20,}/, '.'.repeat(20)), paraf('direksi', !!a.direksi_name))}
 </tbody></table>
 
 <p class="ta1-h">Rekomendasi sesuai Urutan Proses <i>(diisi oleh Tehnik)</i></p>
@@ -171,34 +171,34 @@ Kecuali ada Perubahan Rekomendasi Proses Produksi yang baru dari Bagian Tehnik (
 
 // CSS untuk Word (halaman cetak memakai aturan yang sama di globals.css, bagian "Lembar Analisa Teknik")
 export const TA_WORD_CSS = `
-@page { size: 21cm 29.7cm; margin: 1.4cm 1.5cm; }
+@page { size: 21cm 29.7cm; margin: 1cm 1.5cm; }
 body { font-family: Arial, sans-serif; font-size: 9.5pt; color: #1b1d2e; }
 .pap-sheet-head { width: 100%; border-collapse: collapse; border-bottom: 3px double #1f2a5a; }
 .pap-sheet-head td { vertical-align: middle; padding: 0 10pt 6pt 0; }
 .pap-sheet-head h1 { margin: 0; font-size: 14pt; color: #1f2a5a; }
 .pap-sheet-head p { margin: 0; color: #555; font-size: 8.5pt; }
-.ta1-title { margin: 12pt 0 0; text-align: center; font-size: 12.5pt; text-decoration: underline; color: #1f2a5a; }
-.ta1-sub { margin: 2pt 0 10pt; text-align: center; color: #555; font-size: 9pt; }
+.ta1-title { margin: 8pt 0 0; text-align: center; font-size: 12.5pt; text-decoration: underline; color: #1f2a5a; }
+.ta1-sub { margin: 2pt 0 5pt; text-align: center; color: #555; font-size: 9pt; }
 .ta1-muted { color: #777; }
 .ta1-blank { display: inline-block; min-width: 110pt; border-bottom: 1px dotted #999; }
 .ta1-blank.short { min-width: 70pt; }
 .ta1-info { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
 .ta1-info td { padding: 2pt 0; vertical-align: bottom; }
-.ta1-info td.no { width: 26%; text-align: right; }
+.ta1-info td.no { width: 26%; text-align: right; white-space: nowrap; }
 .ta1-spec { width: 100%; border-collapse: collapse; }
-.ta1-spec td { padding: 3pt 5pt; border-bottom: 1px solid #e3e5ee; vertical-align: top; }
+.ta1-spec td { padding: 1.5pt 5pt; border-bottom: 1px solid #e3e5ee; vertical-align: top; }
 .ta1-spec td.lbl { width: 34%; } .ta1-spec td.in { padding-left: 16pt; }
 .ta1-spec td.eq { width: 10pt; text-align: center; color: #555; }
 .ta1-spec td.side { width: 30%; color: #333; }
 .ta1-spec tr.grp td { background: #f4f5f9; }
-.ta1-h { margin: 12pt 0 4pt; font-weight: bold; font-size: 10pt; }
+.ta1-h { margin: 8pt 0 3pt; font-weight: bold; font-size: 10pt; }
 .ta1-proc { width: 100%; border-collapse: collapse; }
-.ta1-proc th, .ta1-proc td { padding: 3pt 5pt; border: 1px solid #555; vertical-align: top; }
+.ta1-proc th, .ta1-proc td { padding: 1.5pt 3pt; border: 1px solid #555; font-size: 8pt; vertical-align: top; }
 .ta1-roto { margin: 2pt 0 4pt; font-size: 9pt; }
 .ta1-fig { border: 1px solid #999; padding: 6pt; text-align: center; } .ta1-fig img { max-width: 100%; } .ta1-fig p { margin: 4pt 0 0; font-size: 9pt; }
-.ta1-proc th { background: #e9ebf3; font-size: 8.5pt; }
+.ta1-proc th { background: #e9ebf3; }
 .ta1-proc td.ck { width: 16pt; text-align: center; }
-.ta1-proc td.m { width: 20%; } .ta1-proc td.k { width: 16%; } .ta1-proc td.k2, .ta1-proc th.k2 { width: 10%; } .ta1-proc td.k3, .ta1-proc th.k3 { width: 7%; } .ta1-proc td.r, .ta1-proc th.r { width: 13%; text-align: right; }
+.ta1-proc td.m { width: 24%; } .ta1-proc td.k { width: 15%; } .ta1-proc td.k2, .ta1-proc th.k2 { width: 8%; } .ta1-proc td.k3, .ta1-proc th.k3 { width: 7%; } .ta1-proc td.r, .ta1-proc th.r { width: 11%; text-align: right; }
 .ta1-proc tr.on td { background: #eefaf3; }
 .ta1-concl { width: 100%; border-collapse: collapse; margin-top: 12pt; }
 .ta1-concl td { padding: 4pt 5pt; border-bottom: 1px solid #e3e5ee; vertical-align: top; }

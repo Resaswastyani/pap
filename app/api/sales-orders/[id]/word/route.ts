@@ -3,7 +3,7 @@ import { loadSoDocument, readSoJenis, requireDokumenOrder, soDocNomor, soDocumen
 
 type Ctx = { params: Promise<{ id: string }> }
 
-// Ekspor Surat Order / Proforma Invoice dari SO ke Word (.doc berformat HTML)
+// Ekspor Surat Order / Proforma Invoice dari SO ke Word (.docx)
 export const GET = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireDokumenOrder(user)
@@ -12,5 +12,6 @@ export const GET = handle(async (request: Request, ctx: Ctx) => {
   const dpRaw = url.searchParams.get('dp')
   const dp = dpRaw === null ? undefined : Number(dpRaw) > 0 && Number(dpRaw) <= 100 ? Number(dpRaw) : null
   const so = await loadSoDocument(int((await ctx.params).id) ?? fail(404, 'Sales order tidak ditemukan.'))
-  return wordResponse(soDocNomor(so, jenis), await soDocumentHtml(so, jenis, `${publicOrigin(request)}/logo-pap.png`, { dp }))
+  const origin = publicOrigin(request)
+  return wordResponse(soDocNomor(so, jenis), await soDocumentHtml(so, jenis, `${origin}/logo-pap.png`, { dp }), origin)
 })

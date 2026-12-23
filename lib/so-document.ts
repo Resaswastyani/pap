@@ -6,6 +6,7 @@ import { accurate, AccurateError, fromAccurateDate } from '@/lib/accurate'
 import { fail } from '@/lib/api'
 import { db } from '@/lib/db'
 import { loadSettings } from '@/lib/hpp'
+import { docxResponse } from '@/lib/html-docx'
 import { WORD_CSS } from '@/lib/quotation-document'
 import { parseShipNote } from '@/lib/logistik'
 import type { UserProfile } from '@/lib/users'
@@ -164,20 +165,8 @@ ${v.rekening ? `<h3>Pembayaran ke</h3><p class="pre">${esc(v.rekening)}</p><p>Mo
 </div>`
 }
 
-// Ekspor Word (.doc berformat HTML) untuk Surat Order / Proforma
-export function wordResponse(nomor: string, body: string, extraCss = '') {
-  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head><meta charset="utf-8"><title>${esc(nomor)}</title>
-<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
-<style>${WORD_CSS}${extraCss}</style></head><body>${body}</body></html>`
-  return new Response(`﻿${html}`, {
-    headers: {
-      'Content-Type': 'application/msword; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${nomor.replace(/[^\w.-]+/g, '_')}.doc"`,
-      'Cache-Control': 'no-store',
-    },
-  })
-}
+// Ekspor Word (.docx) dokumen berkop surat: Surat Order / Proforma dan Pengajuan Pembelian
+export const wordResponse = (nomor: string, body: string, origin: string, extraCss = '') => docxResponse(nomor, body, WORD_CSS + extraCss, origin)
 
 // ---------- Daftar SO (lokal, hasil sinkron Accurate) ----------
 export async function listSalesOrders(periode: string, q: string, status: string) {

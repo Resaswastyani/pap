@@ -1,7 +1,6 @@
 // Surat penawaran / surat order / proforma sebagai DOCX asli (server-only): logo & tanda tangan tertanam di file,
 // lebar kolom tetap, sehingga tampil sama di Word, Google Docs, WPS, dan HP. Isi sama dengan PDF (quotationView).
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
+import { loadLogo } from '@/lib/doc-images'
 import { fitImage, writeDocx, type DocxBlock, type DocxParagraph } from '@/lib/docx-write'
 import { documentNomor, quotationView, type DocJenis, type loadQuotationDocument } from '@/lib/quotation-document'
 import { signatureImage } from '@/lib/quotation-signature'
@@ -11,17 +10,6 @@ const GREY = '444444'
 const FILL = 'EEF0F7'
 const MARGIN = 45.35 // 1,6 cm
 const WIDTH = 504.5 // lebar isi A4 (pt)
-
-// Logo dari folder public; bila server dijalankan dari folder lain, diambil lewat alamat aplikasi
-async function loadLogo(origin: string) {
-  try {
-    return await readFile(path.join(process.cwd(), 'public', 'logo-pap.png'))
-  } catch {
-    const res = await fetch(`${origin}/logo-pap.png`)
-    if (!res.ok) throw new Error(`Logo dokumen tidak bisa dibaca (${res.status}).`)
-    return Buffer.from(await res.arrayBuffer())
-  }
-}
 
 export async function quotationDocx(data: Awaited<ReturnType<typeof loadQuotationDocument>>, jenis: DocJenis, origin: string) {
   const v = quotationView(data, jenis, origin)

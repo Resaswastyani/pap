@@ -4,6 +4,7 @@
 import { loadSettings } from '@/lib/hpp'
 import { PPN_NOTE, ppnNoteLine } from '@/lib/ppn-note'
 import { validSignatures, type QuotationSignature } from '@/lib/quotation-signature'
+import { sapaan } from '@/lib/salutation'
 import { loadQuotation, loadQuotationItems, QUOTATION_APPROVAL_REQUIRED, requireQuotation } from '@/lib/quotations'
 import type { UserProfile } from '@/lib/users'
 
@@ -128,7 +129,7 @@ export function quotationView({ q, items, doc, signatures }: Awaited<ReturnType<
     syarat: jenis === 'proforma' ? [] : String(q.syarat ?? '').split(/\r?\n/).filter((l) => l.trim()).map((l) => l.replace(/^\s*[-•\d.]+\s*/, '')),
     // Rekening hanya dicetak di Proforma Invoice (tagihan); surat penawaran & surat order tanpa rekening
     rekening: jenis === 'proforma' ? String(q.rekening || doc.rekening || '') : '',
-    penutup: jenis === 'penawaran' ? 'Demikian surat penawaran harga ini kami sampaikan. Atas perhatian dan kesempatan yang diberikan, kami mengucapkan terima kasih. Besar harapan kami dapat menjalin kerja sama yang baik, dan kami menantikan kabar baik dari Bapak/Ibu.'
+    penutup: jenis === 'penawaran' ? `Demikian surat penawaran harga ini kami sampaikan. Atas perhatian dan kesempatan yang diberikan, kami mengucapkan terima kasih. Besar harapan kami dapat menjalin kerja sama yang baik, dan kami menantikan kabar baik dari ${sapaan(q.kontak)}.`
       : jenis === 'proforma' ? 'Mohon lakukan pembayaran ke rekening di atas dan kirimkan bukti transfer kepada kami.' : null,
     signs,
   }
@@ -164,7 +165,7 @@ ${v.catatanOrder ? `<h3>Catatan pesanan</h3><p class="pre">${esc(v.catatanOrder)
 ${v.dp ? `<p>Pembayaran: DP ${v.dp.persen}% sebesar <b>${v.dp.nominal}</b> sebelum produksi dimulai, pelunasan sebelum barang dikirim.</p>` : ''}
 ${v.syarat.length ? `<h3>Syarat &amp; ketentuan</h3><ol>${v.syarat.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
 ${v.rekening ? `<h3>Pembayaran ke</h3><p class="pre">${esc(v.rekening)}</p>` : ''}
-${v.penutup ? (jenis === 'penawaran' ? `<br><p>${v.penutup}</p><br>` : `<p>${v.penutup}</p>`) : ''}
+${v.penutup ? (jenis === 'penawaran' ? `<br><p>${esc(v.penutup)}</p><br>` : `<p>${esc(v.penutup)}</p>`) : ''}
 <table class="pap-sheet-sign"><tbody><tr>
   ${v.signs.map(sign).join('')}
 </tr></tbody></table>
@@ -173,21 +174,21 @@ ${v.penutup ? (jenis === 'penawaran' ? `<br><p>${v.penutup}</p><br>` : `<p>${v.p
 
 // CSS untuk file Word berformat HTML di dokumen lain, mis. lib/so-document.ts (Word tidak membaca globals.css; hanya subset CSS sederhana yang didukung)
 export const WORD_CSS = `
-@page { size: 21cm 29.7cm; margin: 1.6cm 1.6cm; }
-body { font-family: Arial, sans-serif; font-size: 10.5pt; color: #111; }
+@page { size: 21cm 29.7cm; margin: 1.1cm 1.6cm; }
+body { font-family: Arial, sans-serif; font-size: 10pt; color: #111; }
 img { max-width: 100%; height: auto; }
 .pap-sheet-head { width: 100%; border-collapse: collapse; border-bottom: 3px double #1f2a5a; }
 .pap-sheet-head td { vertical-align: middle; padding: 0 12pt 8pt 0; }
 .pap-sheet-head td.logo { width: 100pt; }
 .pap-sheet-head h1 { margin: 0; font-size: 16pt; color: #1f2a5a; }
 .pap-sheet-head p { margin: 0; color: #444; font-size: 9.5pt; }
-.pap-sheet-title { margin: 16pt 0 10pt; text-align: center; font-size: 12.5pt; text-decoration: underline; }
+.pap-sheet-title { margin: 10pt 0 8pt; text-align: center; font-size: 12.5pt; text-decoration: underline; }
 .pap-sheet-draft { padding: 4pt; border: 2px dashed #b42318; color: #b42318; text-align: center; font-weight: bold; }
 .pap-sheet-date { margin: 10pt 0 0; text-align: right; }
 .pap-sheet-meta { border-collapse: collapse; margin-bottom: 10pt; }
 .pap-sheet-meta td { padding: 1pt 10pt 1pt 0; vertical-align: top; }
 .pap-sheet-items { width: 100%; border-collapse: collapse; margin: 8pt 0; }
-.pap-sheet-items th, .pap-sheet-items td { padding: 5pt 6pt; border: 1px solid #9aa0b4; vertical-align: top; }
+.pap-sheet-items th, .pap-sheet-items td { padding: 3pt 6pt; border: 1px solid #9aa0b4; vertical-align: top; }
 .pap-sheet-items th { background: #eef0f7; font-size: 9.5pt; }
 .pap-sheet-items .r { text-align: right; }
 .pap-sheet-items .c { text-align: center; }
@@ -197,10 +198,10 @@ img { max-width: 100%; height: auto; }
 .pap-sheet-note { color: #444; font-style: italic; }
 h3 { margin: 10pt 0 2pt; font-size: 10.5pt; }
 .pre { white-space: pre-wrap; margin: 0; }
-.pap-sheet-sign { width: 100%; margin-top: 20pt; border-collapse: collapse; }
+.pap-sheet-sign { width: 100%; margin-top: 12pt; border-collapse: collapse; }
 .pap-sheet-sign td { width: 50%; text-align: center; vertical-align: top; }
 .pap-sheet-sign p { margin: 0; }
-.pap-sheet-sign .space { height: 60pt; }
+.pap-sheet-sign .space { height: 50pt; }
 .pap-sheet-sign .sig { height: 60pt; }
 .pap-sheet-sign .sig img { height: 56pt; width: auto; }
 .pap-sheet-sign .sig-note { margin-top: 3pt; color: #667; font-size: 7pt; }

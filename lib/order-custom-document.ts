@@ -85,13 +85,13 @@ ${c.lampiran ? `<p class="oc-foot">${c.lampiran} lampiran desain tersimpan di SI
 
 // CSS untuk Word (halaman cetak memakai aturan yang sama di globals.css, bagian "Form Checklist Order Custom")
 export const OC_WORD_CSS = `
-@page { size: 21cm 29.7cm; margin: 1.4cm 1.6cm; }
+@page { size: 21cm 29.7cm; margin: 1cm 1.6cm; }
 body { font-family: Arial, sans-serif; font-size: 10pt; color: #1b1d2e; }
 .pap-sheet-head { width: 100%; border-collapse: collapse; border-bottom: 3px double #1f2a5a; }
 .pap-sheet-head td { vertical-align: middle; padding: 0 10pt 6pt 0; }
 .pap-sheet-head h1 { margin: 0; font-size: 14pt; color: #1f2a5a; }
 .pap-sheet-head p { margin: 0; color: #555; font-size: 8.5pt; }
-.oc-title { margin: 14pt 0 10pt; text-align: center; font-size: 15pt; letter-spacing: 1pt; color: #1f2a5a; }
+.oc-title { margin: 8pt 0 6pt; text-align: center; font-size: 15pt; letter-spacing: 1pt; color: #1f2a5a; }
 .oc-meta { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
 .oc-meta td { padding: 2pt 4pt; vertical-align: bottom; }
 .oc-meta td.k { width: 16%; color: #555; white-space: nowrap; }
@@ -99,7 +99,7 @@ body { font-family: Arial, sans-serif; font-size: 10pt; color: #1b1d2e; }
 .oc-fill.b { font-weight: bold; } .oc-fill.wide { min-width: 380pt; }
 .oc-frame { border: 1px solid #333; padding: 10pt 14pt; }
 .oc-list { width: 100%; border-collapse: collapse; }
-.oc-list td { padding: 3pt 0; vertical-align: bottom; font-size: 10.5pt; }
+.oc-list td { padding: 1.5pt 0; vertical-align: bottom; font-size: 10pt; }
 .oc-list tr.hd td { font-weight: bold; font-size: 11pt; padding-bottom: 4pt; }
 .oc-list tr.sec td { font-weight: bold; padding-top: 10pt; }
 .oc-list td.lbl { width: 46%; font-weight: bold; white-space: nowrap; }
@@ -112,10 +112,10 @@ body { font-family: Arial, sans-serif; font-size: 10pt; color: #1b1d2e; }
 .val { color: #1f2a5a; font-weight: normal; }
 .hint, .req { color: #555; font-weight: normal; font-size: 9pt; }
 .oc-note { margin: 10pt 0 0; font-size: 9.5pt; }
-.oc-sign { width: 100%; border-collapse: collapse; margin-top: 18pt; }
+.oc-sign { width: 100%; border-collapse: collapse; margin-top: 10pt; }
 .oc-sign td { width: 33%; text-align: center; vertical-align: top; padding: 0 6pt; }
 .oc-sign .role { font-size: 10pt; }
-.oc-sign .space { height: 48pt; }
+.oc-sign .space { height: 38pt; }
 .oc-sign .name { border-top: 1px solid #333; padding-top: 3pt; font-size: 9.5pt; }
 .oc-sign .date { color: #555; font-size: 8.5pt; }
 .oc-stamp { border: 1px dashed #12a37a; color: #0b7a5a; font-size: 8pt; padding: 1pt 5pt; }
