@@ -1,7 +1,8 @@
-// Template surat penawaran / surat order / proforma invoice sebagai HTML (server-only).
-// Satu template dipakai halaman cetak (/cetak/quotation/[id] -> PDF lewat dialog cetak)
-// dan ekspor Word (/api/quotations/[id]/word). Tata letak memakai tabel agar tampil sama di browser dan Microsoft Word.
+// Template surat penawaran / surat order / proforma invoice (server-only).
+// Satu isi (quotationView) dipakai halaman cetak (/cetak/quotation/[id] -> PDF lewat dialog cetak)
+// dan ekspor Word (/api/quotations/[id]/word, lib/quotation-docx.ts).
 import { loadSettings } from '@/lib/hpp'
+import { PPN_NOTE, ppnNoteLine } from '@/lib/ppn-note'
 import { validSignatures, type QuotationSignature } from '@/lib/quotation-signature'
 import { loadQuotation, loadQuotationItems, QUOTATION_APPROVAL_REQUIRED, requireQuotation } from '@/lib/quotations'
 import type { UserProfile } from '@/lib/users'
@@ -17,8 +18,8 @@ const tanggal = (value: string) => {
 }
 // Cara kirim untuk surat order / proforma
 const kirimVia = (q: Record<string, unknown>) =>
-  q.pengiriman === 'driver_pap' ? `dikirim armada PT. Pandawa Amerta Packindo${q.driver_nama ? ` (${esc(q.driver_nama)})` : ''}`
-    : q.expedition_name ? `via ekspedisi ${esc(q.expedition_name)}`
+  q.pengiriman === 'driver_pap' ? `dikirim armada PT. Pandawa Amerta Packindo${q.driver_nama ? ` (${q.driver_nama})` : ''}`
+    : q.expedition_name ? `via ekspedisi ${q.expedition_name}`
     : q.pengiriman === 'ambil' ? 'diambil sendiri oleh customer' : ''
 const signedAt = (v: string) => { const [d, t] = v.split(' '); return `${tanggal(d)}${t ? ` ${t.slice(0, 5)} WIB` : ''}` }
 const rp = (v: number, digits = 0) => `Rp ${v.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
@@ -39,90 +40,138 @@ export async function loadQuotationDocument(id: number, user: UserProfile, jenis
 
 export const documentNomor = (q: Quotation, jenis: DocJenis) => String(jenis === 'order' ? q.order_nomor : jenis === 'proforma' ? q.proforma_nomor : q.nomor)
 
-export function quotationDocumentHtml({ q, items, doc, signatures }: Awaited<ReturnType<typeof loadQuotationDocument>>, jenis: DocJenis, logoSrc: string) {
+// Isi dokumen siap cetak (teks polos, belum di-escape): satu sumber untuk halaman cetak / PDF (HTML) dan Word (.docx)
+type Sign = { title: string; nama: string; org: string; ttd?: QuotationSignature; catatan?: string[] }
+export type QuotationView = ReturnType<typeof quotationView>
+export function quotationView({ q, items, doc, signatures }: Awaited<ReturnType<typeof loadQuotationDocument>>, jenis: DocJenis, origin = '') {
   const ttdPerusahaan = signatures.perusahaan
   const ttdCustomer = signatures.customer
-  const penandatangan = ttdPerusahaan?.nama || doc.penandatangan || q.created_name
-  // Alamat untuk gambar tanda tangan (Word butuh URL lengkap) & link verifikasi publik yang tercetak di dokumen
-  const appUrl = (process.env.APP_URL ?? '').replace(/\/$/, '')
-  const origin = logoSrc.replace(/\/logo-pap\.png$/, '')
-  const verifyBase = appUrl || origin
+  // Link verifikasi publik yang tercetak di dokumen
+  const verifyBase = (process.env.APP_URL ?? '').replace(/\/$/, '') || origin
   const perusahaan = doc.nama || 'PT. Pandawa Amerta Packindo'
-  const tanggalDok = jenis === 'penawaran' ? q.tanggal : String(q.order_at ?? q.tanggal)
   const ongkir = jenis === 'penawaran' ? 0 : Number(q.ongkir ?? 0)
   const grand = q.total + ongkir
   const dp = q.dp_persen ? Math.round((grand * q.dp_persen) / 100) : null
   const tagihan = jenis === 'proforma' ? (q.terbayar > 0 ? Math.max(0, grand - q.terbayar) : dp ?? grand) : null
-  const sign = (title: string, name: string, org: string, ttd?: QuotationSignature) => ttd
-    ? `<td><p>${esc(title)}</p><div class="sig"><img src="${esc(`${origin}/api/ttd/${ttd.token}`)}" alt="Tanda tangan ${esc(ttd.nama)}" height="72"></div><p><b>${esc(ttd.nama)}</b></p>${ttd.jabatan ? `<p>${esc(ttd.jabatan)}</p>` : ''}<p>${esc(org)}</p><p class="sig-note">Ditandatangani secara digital ${esc(signedAt(ttd.signed_at))}<br>Verifikasi: ${esc(`${verifyBase}/verifikasi/ttd/${ttd.token}`)}</p></td>`
-    : `<td><p>${esc(title)}</p><div class="space">&nbsp;</div><p><b>${esc(name)}</b></p><p>${esc(org)}</p></td>`
-  const pct = (n: number | null) => Number(n ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })
-  const kg = (n: number | null) => Number(n ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })
-  const total = (label: string, value: string, grandRow = false) => `<tr${grandRow ? ' class="grand"' : ''}><td colspan="4" class="r">${esc(label)}</td><td class="r">${esc(value)}</td></tr>`
-  const pembuka = {
-    penawaran: 'Bersama ini kami sampaikan penawaran harga produk kemasan plastik sebagai berikut:',
-    order: 'Terima kasih atas kepercayaan Anda. Berikut konfirmasi pesanan yang akan kami produksi:',
-    proforma: 'Berikut tagihan sementara (proforma) atas pesanan Anda:',
-  }[jenis]
-  // Rekening hanya dicetak di Proforma Invoice (tagihan); surat penawaran & surat order tanpa rekening
-  const rekening = jenis === 'proforma' ? q.rekening || doc.rekening : null
+  const angka = (n: number | null) => Number(n ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+  const tarif = q.pakai_ongkir && q.ongkir_per_kg ? rp(q.ongkir_per_kg, q.ongkir_per_kg % 1 ? 2 : 0) : null
+
+  const meta: { label: string; value: string; bold?: boolean }[] = [{ label: 'Nomor', value: documentNomor(q, jenis) }]
+  const addMeta = (label: string, value: unknown, bold = false) => { if (value) meta.push({ label, value: String(value), bold }) }
+  if (jenis !== 'penawaran') addMeta('Ref. penawaran', q.nomor)
+  addMeta('Kepada', q.kepada, true)
+  addMeta('Up.', q.kontak)
+  addMeta('Telepon', q.telepon)
+  addMeta('WA', q.whatsapp)
+  addMeta('Alamat', q.alamat)
+  if (jenis !== 'penawaran') addMeta('Pengiriman', [q.tanggal_kirim ? `rencana ${tanggal(q.tanggal_kirim)}` : '', kirimVia(q)].filter(Boolean).join(' · '))
+
+  const totals: { label: string; value: string; grand?: boolean }[] = []
+  const total = (label: string, value: string, isGrand = false) => totals.push({ label, value, grand: isGrand })
+  total('Subtotal', rp(q.subtotal))
+  if (q.pakai_diskon && q.diskon > 0) {
+    total(`Diskon${q.diskon_tipe === 'persen' ? ` ${angka(q.diskon_nilai)}%` : ''}`, `- ${rp(q.diskon)}`)
+    total('Harga setelah diskon', rp(q.subtotal - q.diskon))
+  }
+  if (q.pakai_ppn) total(`PPN ${q.ppn_persen}%`, rp(q.ppn))
+  if (tarif) {
+    if (q.ongkir_kirim > 0) total(`Ongkos kirim (${tarif} / kg × ${angka(q.ongkir_berat_kg)} kg)`, rp(q.ongkir_kirim))
+    else total('Ongkos kirim (per kg)', `${tarif} / kg`)
+  }
+  if (ongkir > 0) total('Ongkos kirim', rp(ongkir))
+  total('TOTAL', rp(grand), true)
+  if (jenis !== 'penawaran' && q.terbayar > 0) total('Sudah dibayar', `- ${rp(q.terbayar)}`)
+  if (tagihan !== null) total(q.terbayar > 0 ? 'SISA TAGIHAN' : dp ? `DP ${q.dp_persen}% YANG HARUS DIBAYAR` : 'TAGIHAN', rp(tagihan), true)
+
+  // Keterangan PPN = baris di Syarat & ketentuan. Dicetak terpisah hanya untuk penawaran lama yang belum diedit,
+  // dan di proforma (tidak mencetak syarat) bila barisnya ada di syarat penawaran.
+  const notes: string[] = []
+  const ppnNote = q.pakai_ppn ? null : q.ppn_note_auto ? PPN_NOTE : jenis === 'proforma' ? ppnNoteLine(q.syarat) : null
+  if (ppnNote) notes.push(ppnNote)
+  if (tarif) {
+    notes.push(q.ongkir_kirim > 0
+      ? `Total sudah termasuk ongkos kirim ${tarif} per kg untuk perkiraan berat ${angka(q.ongkir_berat_kg)} kg; ongkir akhir mengikuti berat kiriman.`
+      : `Ongkos kirim ${tarif} per kg dihitung dari berat kiriman dan belum termasuk dalam total.`)
+  }
+
+  const sign = (title: string, nama: string, org: string, ttd?: QuotationSignature): Sign => ({
+    title, nama: ttd?.nama || nama, org, ttd,
+    catatan: ttd && [`Ditandatangani secara digital ${signedAt(ttd.signed_at)}`, `Verifikasi: ${verifyBase}/verifikasi/ttd/${ttd.token}`],
+  })
+  const signs: [Sign | null, Sign] = [
+    jenis === 'order' ? sign('Disetujui pemesan,', q.kontak || '(.........................)', q.kepada, ttdCustomer)
+      : jenis === 'penawaran' && ttdCustomer ? sign('Disetujui,', ttdCustomer.nama, q.kepada, ttdCustomer) : null,
+    sign('Hormat kami,', doc.penandatangan || q.created_name, perusahaan, ttdPerusahaan),
+  ]
   // Nomor Telepon / WA di kop: yang dipilih di penawaran; kosong = semua nomor di Template dokumen
   const telepon = String(q.telepon_kop || doc.telepon || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  const syarat = String(q.syarat ?? '').split(/\r?\n/).filter((l) => l.trim()).map((l) => `<li>${esc(l.replace(/^\s*[-•\d.]+\s*/, ''))}</li>`).join('')
+  return {
+    perusahaan,
+    kop: ['Flexible Plastic Packaging Manufacture', doc.alamat, telepon.length ? `Telp/WA: ${telepon.join(' · ')}` : '', doc.email].filter(Boolean),
+    tanggal: `${doc.kota ? `${doc.kota}, ` : ''}${tanggal(jenis === 'penawaran' ? q.tanggal : String(q.order_at ?? q.tanggal))}`,
+    judul: JUDUL[jenis],
+    draft: QUOTATION_APPROVAL_REQUIRED && jenis === 'penawaran' && q.status === 'draft' && q.approval !== 'disetujui' ? 'DRAFT — belum disetujui Kepala Marketing / GM, jangan dikirim ke customer' : null,
+    meta,
+    pembuka: {
+      penawaran: 'Bersama ini kami sampaikan penawaran harga produk kemasan plastik sebagai berikut:',
+      order: 'Terima kasih atas kepercayaan Anda. Berikut konfirmasi pesanan yang akan kami produksi:',
+      proforma: 'Berikut tagihan sementara (proforma) atas pesanan Anda:',
+    }[jenis],
+    items: items.map((it) => ({
+      nama: it.nama_produk, spesifikasi: it.spesifikasi, qty: `${it.qty.toLocaleString('id-ID')} ${it.satuan}`,
+      harga: rp(it.harga_satuan, it.harga_satuan % 1 ? 2 : 0), subtotal: rp(it.subtotal),
+    })),
+    totals,
+    notes,
+    catatanOrder: jenis !== 'penawaran' && q.catatan_order ? String(q.catatan_order) : null,
+    dp: jenis === 'order' && dp ? { persen: q.dp_persen as number, nominal: rp(dp) } : null,
+    syarat: jenis === 'proforma' ? [] : String(q.syarat ?? '').split(/\r?\n/).filter((l) => l.trim()).map((l) => l.replace(/^\s*[-•\d.]+\s*/, '')),
+    // Rekening hanya dicetak di Proforma Invoice (tagihan); surat penawaran & surat order tanpa rekening
+    rekening: jenis === 'proforma' ? String(q.rekening || doc.rekening || '') : '',
+    penutup: jenis === 'penawaran' ? 'Demikian surat penawaran harga ini kami sampaikan. Atas perhatian dan kesempatan yang diberikan, kami mengucapkan terima kasih. Besar harapan kami dapat menjalin kerja sama yang baik, dan kami menantikan kabar baik dari Bapak/Ibu.'
+      : jenis === 'proforma' ? 'Mohon lakukan pembayaran ke rekening di atas dan kirimkan bukti transfer kepada kami.' : null,
+    signs,
+  }
+}
+
+// HTML untuk halaman cetak / PDF
+export function quotationDocumentHtml(data: Awaited<ReturnType<typeof loadQuotationDocument>>, jenis: DocJenis, logoSrc: string) {
+  const origin = logoSrc.replace(/\/logo-pap\.png$/, '')
+  const v = quotationView(data, jenis, origin)
+  const sign = (s: Sign | null) => !s ? '<td>&nbsp;</td>' : s.ttd
+    ? `<td><p>${esc(s.title)}</p><div class="sig"><img src="${esc(`${origin}/api/ttd/${s.ttd.token}`)}" alt="Tanda tangan ${esc(s.nama)}" height="72"></div><p><b>${esc(s.nama)}</b></p>${s.ttd.jabatan ? `<p>${esc(s.ttd.jabatan)}</p>` : ''}<p>${esc(s.org)}</p><p class="sig-note">${(s.catatan ?? []).map(esc).join('<br>')}</p></td>`
+    : `<td><p>${esc(s.title)}</p><div class="space">&nbsp;</div><p><b>${esc(s.nama)}</b></p><p>${esc(s.org)}</p></td>`
 
   return `<div class="pap-sheet">
 <table class="pap-sheet-head"><tbody><tr>
   <td class="logo"><img src="${esc(logoSrc)}" alt="" width="120"></td>
-  <td><h1>${esc(perusahaan)}</h1><p>Flexible Plastic Packaging Manufacture</p>${doc.alamat ? `<p>${esc(doc.alamat)}</p>` : ''}${telepon.length ? `<p>Telp/WA: ${telepon.map(esc).join(' · ')}</p>` : ''}${doc.email ? `<p>${esc(doc.email)}</p>` : ''}</td>
+  <td><h1>${esc(v.perusahaan)}</h1>${v.kop.map((l) => `<p>${esc(l)}</p>`).join('')}</td>
 </tr></tbody></table>
-<p class="pap-sheet-date">${doc.kota ? `${esc(doc.kota)}, ` : ''}${tanggal(tanggalDok)}</p>
-<h2 class="pap-sheet-title">${JUDUL[jenis]}</h2>
-${QUOTATION_APPROVAL_REQUIRED && jenis === 'penawaran' && q.status === 'draft' && q.approval !== 'disetujui' ? '<p class="pap-sheet-draft">DRAFT — belum disetujui Kepala Marketing / GM, jangan dikirim ke customer</p>' : ''}
+<p class="pap-sheet-date">${esc(v.tanggal)}</p>
+<h2 class="pap-sheet-title">${v.judul}</h2>
+${v.draft ? `<p class="pap-sheet-draft">${esc(v.draft)}</p>` : ''}
 <table class="pap-sheet-meta"><tbody>
-  <tr><td>Nomor</td><td>: ${esc(documentNomor(q, jenis))}</td></tr>
-  ${jenis !== 'penawaran' ? `<tr><td>Ref. penawaran</td><td>: ${esc(q.nomor)}</td></tr>` : ''}
-  <tr><td>Kepada</td><td>: <b>${esc(q.kepada)}</b></td></tr>
-  ${q.kontak ? `<tr><td>Up.</td><td>: ${esc(q.kontak)}</td></tr>` : ''}
-  ${q.telepon ? `<tr><td>Telepon</td><td>: ${esc(q.telepon)}</td></tr>` : ''}
-  ${q.whatsapp ? `<tr><td>WA</td><td>: ${esc(q.whatsapp)}</td></tr>` : ''}
-  ${q.alamat ? `<tr><td>Alamat</td><td>: ${esc(q.alamat)}</td></tr>` : ''}
-  ${jenis !== 'penawaran' && (q.tanggal_kirim || q.pengiriman) ? `<tr><td>Pengiriman</td><td>: ${[q.tanggal_kirim ? `rencana ${tanggal(q.tanggal_kirim)}` : '', kirimVia(q)].filter(Boolean).join(' · ')}</td></tr>` : ''}
+  ${v.meta.map((m) => `<tr><td>${esc(m.label)}</td><td>: ${m.bold ? `<b>${esc(m.value)}</b>` : esc(m.value)}</td></tr>`).join('')}
 </tbody></table>
-<p>Dengan hormat,<br>${pembuka}</p>
+<p>Dengan hormat,<br>${v.pembuka}</p>
 <table class="pap-sheet-items">
   <thead><tr><th>No</th><th>Produk &amp; spesifikasi</th><th>Jumlah</th><th>Harga satuan</th><th>Jumlah harga</th></tr></thead>
-  <tbody>${items.map((it, i) => `<tr><td class="c">${i + 1}</td><td><b>${esc(it.nama_produk)}</b>${it.spesifikasi ? `<div class="spec">${esc(it.spesifikasi)}</div>` : ''}</td><td class="r">${it.qty.toLocaleString('id-ID')} ${esc(it.satuan)}</td><td class="r">${rp(it.harga_satuan, it.harga_satuan % 1 ? 2 : 0)}</td><td class="r">${rp(it.subtotal)}</td></tr>`).join('')}</tbody>
-  <tfoot>
-    ${total('Subtotal', rp(q.subtotal))}
-    ${q.pakai_diskon && q.diskon > 0 ? total(`Diskon${q.diskon_tipe === 'persen' ? ` ${pct(q.diskon_nilai)}%` : ''}`, `- ${rp(q.diskon)}`) + total('Harga setelah diskon', rp(q.subtotal - q.diskon)) : ''}
-    ${q.pakai_ppn ? total(`PPN ${q.ppn_persen}%`, rp(q.ppn)) : ''}
-    ${q.pakai_ongkir && q.ongkir_per_kg ? (q.ongkir_kirim > 0
-      ? total(`Ongkos kirim (${rp(q.ongkir_per_kg, q.ongkir_per_kg % 1 ? 2 : 0)} / kg × ${kg(q.ongkir_berat_kg)} kg)`, rp(q.ongkir_kirim))
-      : total('Ongkos kirim (per kg)', `${rp(q.ongkir_per_kg, q.ongkir_per_kg % 1 ? 2 : 0)} / kg`)) : ''}
-    ${ongkir > 0 ? total('Ongkos kirim', rp(ongkir)) : ''}
-    ${total('TOTAL', rp(grand), true)}
-    ${jenis !== 'penawaran' && q.terbayar > 0 ? total('Sudah dibayar', `- ${rp(q.terbayar)}`) : ''}
-    ${jenis === 'proforma' && tagihan !== null ? total(q.terbayar > 0 ? 'SISA TAGIHAN' : dp ? `DP ${q.dp_persen}% YANG HARUS DIBAYAR` : 'TAGIHAN', rp(tagihan), true) : ''}
-  </tfoot>
+  <tbody>${v.items.map((it, i) => `<tr><td class="c">${i + 1}</td><td><b>${esc(it.nama)}</b>${it.spesifikasi ? `<div class="spec">${esc(it.spesifikasi)}</div>` : ''}</td><td class="r">${esc(it.qty)}</td><td class="r">${it.harga}</td><td class="r">${it.subtotal}</td></tr>`).join('')}</tbody>
+  <tfoot>${v.totals.map((t) => `<tr${t.grand ? ' class="grand"' : ''}><td colspan="4" class="r">${esc(t.label)}</td><td class="r">${esc(t.value)}</td></tr>`).join('')}</tfoot>
 </table>
-${!q.pakai_ppn ? '<p class="pap-sheet-note">Harga belum termasuk PPN.</p>' : ''}
-${q.pakai_ongkir && q.ongkir_per_kg ? (q.ongkir_kirim > 0
-  ? `<p class="pap-sheet-note">Total sudah termasuk ongkos kirim ${rp(q.ongkir_per_kg, q.ongkir_per_kg % 1 ? 2 : 0)} per kg untuk perkiraan berat ${kg(q.ongkir_berat_kg)} kg; ongkir akhir mengikuti berat kiriman.</p>`
-  : `<p class="pap-sheet-note">Ongkos kirim ${rp(q.ongkir_per_kg, q.ongkir_per_kg % 1 ? 2 : 0)} per kg dihitung dari berat kiriman dan belum termasuk dalam total.</p>`) : ''}
-${jenis !== 'penawaran' && q.catatan_order ? `<h3>Catatan pesanan</h3><p class="pre">${esc(q.catatan_order)}</p>` : ''}
-${jenis === 'order' && dp ? `<p>Pembayaran: DP ${q.dp_persen}% sebesar <b>${rp(dp)}</b> sebelum produksi dimulai, pelunasan sebelum barang dikirim.</p>` : ''}
-${syarat && jenis !== 'proforma' ? `<h3>Syarat &amp; ketentuan</h3><ol>${syarat}</ol>` : ''}
-${rekening ? `<h3>Pembayaran ke</h3><p class="pre">${esc(rekening)}</p>` : ''}
-${jenis === 'penawaran' ? '<br><p>Demikian surat penawaran harga ini kami sampaikan. Atas perhatian dan kesempatan yang diberikan, kami mengucapkan terima kasih. Besar harapan kami dapat menjalin kerja sama yang baik, dan kami menantikan kabar baik dari Bapak/Ibu.</p></br>' : ''}
-${jenis === 'proforma' ? '<p>Mohon lakukan pembayaran ke rekening di atas dan kirimkan bukti transfer kepada kami.</p>' : ''}
+${v.notes.map((n) => `<p class="pap-sheet-note">${esc(n)}</p>`).join('')}
+${v.catatanOrder ? `<h3>Catatan pesanan</h3><p class="pre">${esc(v.catatanOrder)}</p>` : ''}
+${v.dp ? `<p>Pembayaran: DP ${v.dp.persen}% sebesar <b>${v.dp.nominal}</b> sebelum produksi dimulai, pelunasan sebelum barang dikirim.</p>` : ''}
+${v.syarat.length ? `<h3>Syarat &amp; ketentuan</h3><ol>${v.syarat.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
+${v.rekening ? `<h3>Pembayaran ke</h3><p class="pre">${esc(v.rekening)}</p>` : ''}
+${v.penutup ? (jenis === 'penawaran' ? `<br><p>${v.penutup}</p><br>` : `<p>${v.penutup}</p>`) : ''}
 <table class="pap-sheet-sign"><tbody><tr>
-  ${jenis === 'order' ? sign('Disetujui pemesan,', ttdCustomer?.nama || q.kontak || '(.........................)', q.kepada, ttdCustomer) : jenis === 'penawaran' && ttdCustomer ? sign('Disetujui,', ttdCustomer.nama, q.kepada, ttdCustomer) : '<td>&nbsp;</td>'}
-  ${sign('Hormat kami,', penandatangan, perusahaan, ttdPerusahaan)}
+  ${v.signs.map(sign).join('')}
 </tr></tbody></table>
 </div>`
 }
 
-// CSS untuk file Word (Word tidak membaca globals.css; hanya subset CSS sederhana yang didukung)
+// CSS untuk file Word berformat HTML di dokumen lain, mis. lib/so-document.ts (Word tidak membaca globals.css; hanya subset CSS sederhana yang didukung)
 export const WORD_CSS = `
 @page { size: 21cm 29.7cm; margin: 1.6cm 1.6cm; }
 body { font-family: Arial, sans-serif; font-size: 10.5pt; color: #111; }

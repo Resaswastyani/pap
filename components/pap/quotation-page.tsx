@@ -6,6 +6,7 @@ import { Ban, CheckCircle2, Copy, FileDown, FileText, MessageCircle, Package, St
 import type { UserProfile } from '@/lib/users'
 import { rupiah } from '@/lib/hpp-calc'
 import { DocForm, useHppData } from './hpp-page'
+import { syncPpnNote, withLegacyPpnNote } from '@/lib/ppn-note'
 import { ProspectSelect, waLink, type MarketingUser, type ProspectOption } from './marketing'
 import { ProspectForm } from './prospect-page'
 import { PaymentForm } from './payment-page'
@@ -29,7 +30,7 @@ const ApprovalBadge = ({ q, show = true }: { q: Pick<Quotation, 'status' | 'appr
 type Quotation = {
   id: number; nomor: string; prospect_id: number | null; customer_id: number | null; kepada: string; kontak: string | null; telepon: string | null; whatsapp: string | null
   alamat: string | null; tanggal: string; berlaku_hari: number; berlaku_sampai: string; status: Status; pakai_ppn: boolean; ppn_persen: number; pakai_diskon?: boolean; diskon_tipe?: 'persen' | 'nominal'; diskon_nilai?: number | null; diskon?: number; pakai_ongkir?: boolean; ongkir_per_kg?: number | null; ongkir_berat_kg?: number | null; ongkir_kirim?: number
-  subtotal: number; ppn: number; total: number; syarat: string | null; catatan: string | null; alasan: string | null; created_by: number
+  subtotal: number; ppn: number; total: number; syarat: string | null; ppn_note_auto?: number; catatan: string | null; alasan: string | null; created_by: number
   created_name: string; sent_at: string | null; created_at: string; prospect_name: string | null; customer_no: string | null; item_count: number
   order_nomor: string | null; proforma_nomor: string | null; tanggal_kirim: string | null; dp_persen: number | null; expedition_id: number | null
   expedition_name: string | null; expedition_estimasi: string | null; ongkir: number | null; catatan_order: string | null; terbayar: number
@@ -158,9 +159,9 @@ export function QuotationPage({ user, focusId }: { user: UserProfile; focusId?: 
           userName={user.name}
           canCustom={user.role.isAdmin || user.menus.includes('order-custom' as never)}
           autoEdit={autoEdit}
-          onClose={() => setDetailId(null)}
+          onClose={() => { setAutoEdit(false); setDetailId(null) }}
           onChanged={flash}
-          onEdit={(qt) => { setDetailId(null); setForm({ edit: qt }) }}
+          onEdit={(qt) => { setAutoEdit(false); setDetailId(null); setForm({ edit: qt }) }}
           onCopy={(qt) => { setDetailId(null); setForm({ copy: qt }) }}
           onDeleted={() => { setDetailId(null); flash('Penawaran dihapus.') }}
         />
@@ -195,7 +196,7 @@ export function QuotationForm({ user, edit, copy, prefill, onClose, onSaved }: {
   const [values, setValues] = useState({
     kepada: base?.kepada ?? pp?.nama_usaha ?? '', kontak: base?.kontak ?? pp?.kontak_nama ?? '', telepon: base?.telepon ?? '', whatsapp: base?.whatsapp ?? pp?.telepon ?? '',
     alamat: base?.alamat ?? [pp?.alamat, pp?.kota].filter(Boolean).join(', '), tanggal: edit?.tanggal ?? today(), berlaku_hari: String(base?.berlaku_hari ?? 14),
-    syarat: base?.syarat ?? '', catatan: base?.catatan ?? '', pakai_ppn: base ? base.pakai_ppn : true,
+    syarat: withLegacyPpnNote(base?.syarat ?? '', !!base?.ppn_note_auto), catatan: base?.catatan ?? '', pakai_ppn: base ? base.pakai_ppn : true,
     pakai_diskon: !!base?.pakai_diskon, diskon_tipe: (base?.diskon_tipe ?? 'persen') as 'persen' | 'nominal', diskon_nilai: base?.diskon_nilai ? String(base.diskon_nilai) : '',
     pakai_ongkir: !!base?.pakai_ongkir, ongkir_per_kg: base?.ongkir_per_kg ? String(base.ongkir_per_kg) : '',
     // Kosong = otomatis dari jumlah produk bersatuan kg
@@ -221,10 +222,10 @@ export function QuotationForm({ user, edit, copy, prefill, onClose, onSaved }: {
 
   const teleponOptions = lines(data?.doc.telepon)
 
-  // Syarat & ketentuan default dari template dokumen (bila belum diisi)
+  // Syarat & ketentuan default dari template dokumen (bila belum diisi); baris "Harga belum termasuk PPN" hanya ikut bila PPN tidak dikenakan
   useEffect(() => {
     if (!data) return
-    setValues((v) => ({ ...v, syarat: v.syarat || data.doc.syarat || '' }))
+    setValues((v) => ({ ...v, syarat: v.syarat || syncPpnNote(data.doc.syarat || '', v.pakai_ppn, data.doc.syarat) }))
     // Penawaran baru: nomor pertama di Template dokumen terpilih
     setTeleponKop((list) => (list.length || base ? list : lines(data.doc.telepon).slice(0, 1)))
   }, [data])
@@ -313,10 +314,10 @@ export function QuotationForm({ user, edit, copy, prefill, onClose, onSaved }: {
               </div>
               {mode === 'prospek' ? (
                 <div className="pap-quote-prospect">
-                  <ProspectSelect value={prospect} onChange={pickProspect} />
+                  <ProspectSelect value={prospect} onChange={pickProspect} optional={!!base} />
                   {user && <button type="button" className="pap-btn" onClick={openNewProspect} title="Tambah prospek baru tanpa keluar dari penawaran"><Plus /> Prospek baru</button>}
                 </div>
-              ) : <CustomerSelect value={customer} onChange={pickCustomer} />}
+              ) : <CustomerSelect value={customer} onChange={pickCustomer} optional={!!base} />}
               {base && !prospect && !customer && <small className="pap-muted">Tetap: {base.prospect_name ?? base.kepada}</small>}
             </div>
           </div>
@@ -356,7 +357,7 @@ export function QuotationForm({ user, edit, copy, prefill, onClose, onSaved }: {
           <div className="pap-quote-options">
           <label className="pap-check"><input type="checkbox" checked={values.pakai_ppn} onChange={(e) => {
             const ppn = e.target.checked
-            setValues((v) => ({ ...v, pakai_ppn: ppn }))
+            setValues((v) => ({ ...v, pakai_ppn: ppn, syarat: syncPpnNote(v.syarat, ppn, data?.doc.syarat) }))
           }} /><span>Kenakan PPN {ppnPersen}%</span></label>
           <label className="pap-check"><input type="checkbox" checked={values.pakai_diskon} onChange={(e) => { const on = e.target.checked; setValues((v) => ({ ...v, pakai_diskon: on })) }} /><span>Diskon</span></label>
           {values.pakai_diskon && (

@@ -87,12 +87,13 @@ function crc32(buf: Buffer) {
   return (c ^ 0xffffffff) >>> 0
 }
 
-function zip(files: { name: string; data: string }[]) {
+// Dipakai juga oleh penulis DOCX (lib/docx-write.ts); data Buffer untuk gambar
+export function zip(files: { name: string; data: string | Buffer }[]) {
   const locals: Buffer[] = []
   const centrals: Buffer[] = []
   let offset = 0
   for (const f of files) {
-    const raw = Buffer.from(f.data, 'utf8')
+    const raw = typeof f.data === 'string' ? Buffer.from(f.data, 'utf8') : f.data
     const body = deflateRawSync(raw)
     const name = Buffer.from(f.name, 'utf8')
     const crc = crc32(raw)
