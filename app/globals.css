@@ -4427,3 +4427,13 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 @media (max-width:800px) { .pap-snow i:nth-child(n+13) { display:none; } .pap-snow-pile { height:64px; } html:has(.pap-bottom-nav) .pap-snow-pile { bottom:calc(67px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion:reduce) { .pap-snow { display:none; } .pap-tree-lights circle { animation:none; } }
 @media print { .pap-snow, .pap-breadcrumb .pap-xmas-tree, .pap-xmas-scene { display:none; } }
+
+/* ---------- Pop up ucapan hari raya (components/pap/greeting-popup.tsx) ---------- */
+.pap-greeting { position:fixed; inset:0; z-index:70; display:grid; place-items:center; padding:24px; background:rgb(10 12 25 / .6); backdrop-filter:blur(3px); animation:pap-fade .2s ease; }
+.pap-greeting[hidden] { display:none; }
+.pap-greeting > div { position:relative; line-height:0; }
+.pap-greeting img { display:block; width:min(560px, 100vw - 48px, (100vh - 48px) * .8); width:min(560px, 100vw - 48px, (100dvh - 48px) * .8); height:auto; border-radius:18px; box-shadow:0 30px 80px rgb(0 0 0 / .45); }
+.pap-greeting button { position:absolute; top:12px; right:12px; display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:50%; background:rgb(10 12 25 / .65); color:#fff; cursor:pointer; }
+.pap-greeting button:hover { background:rgb(10 12 25 / .85); }
+.pap-greeting button svg { width:20px; height:20px; }
+@media print { .pap-greeting { display:none; } }
