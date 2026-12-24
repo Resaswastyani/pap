@@ -4425,13 +4425,12 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 }
 @media (min-width:801px) and (max-height:640px) { .pap-xmas-scene { height:38px; } }
 @media (max-width:800px) { .pap-snow i:nth-child(n+13) { display:none; } .pap-snow-pile { height:64px; } html:has(.pap-bottom-nav) .pap-snow-pile { bottom:calc(67px + env(safe-area-inset-bottom)); } }
-/* Perangkat yang efek animasinya dimatikan (setelan Windows, hemat baterai HP): salju tetap terlihat, tapi diam di tempat & hanya meredup pelan */
+/* Perangkat yang efek animasinya dimatikan (setelan Windows, hemat baterai HP): salju tetap jatuh, karena aturan umum di atas memendekkan semua animasi jadi .01ms */
 @media (prefers-reduced-motion:reduce) {
-  .pap-snow i { top:var(--y); animation:pap-snowfade 8s ease-in-out infinite!important; }
+  .pap-snow i { animation-duration:var(--dur)!important; }
   .pap-snow-pile svg { animation-duration:180s!important; }
   .pap-tree-lights circle { animation:none; }
 }
-@keyframes pap-snowfade { 50% { opacity:.2; } }
 @media print { .pap-snow, .pap-breadcrumb .pap-xmas-tree, .pap-xmas-scene { display:none; } }
 
 /* ---------- Pop up ucapan hari raya (components/pap/greeting-popup.tsx) ---------- */
