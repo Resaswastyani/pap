@@ -21,7 +21,7 @@ export function useXmas() {
 
 // Posisi, ukuran, dan kecepatan tetap (tanpa acak); 12 butir pertama saja yang tampil di HP
 const FLAKES = Array.from({ length: 26 }, (_, i) => ({
-  left: `${(i * 37 + 5) % 100}%`, size: 9 + ((i * 7) % 10), duration: `${13 + ((i * 5) % 11)}s`, delay: `${-((i * 3.7) % 22)}s`, drift: `${((i * 29) % 90) - 45}px`,
+  left: `${(i * 37 + 5) % 100}%`, size: 9 + ((i * 7) % 10), duration: `${13 + ((i * 5) % 11)}s`, delay: `${-((i * 3.7) % 22)}s`, drift: `${((i * 29) % 90) - 45}px`, y: `${(i * 57 + 8) % 91}%`,
 }))
 
 // Tumpukan salju di dasar layar: meninggi pelan selama halaman dibiarkan (animasi CSS), rontok saat pengguna klik / ketuk, lalu mulai lagi dari nol
@@ -58,7 +58,7 @@ export function ChristmasSnow() {
   return (
     <div className="pap-snow" aria-hidden="true">
       {FLAKES.map((f, i) => (
-        <i key={i} style={{ left: f.left, fontSize: f.size, animationDuration: f.duration, animationDelay: f.delay, '--drift': f.drift } as React.CSSProperties}>{i % 3 ? '❄\uFE0E' : '•'}</i>
+        <i key={i} style={{ left: f.left, fontSize: f.size, animationDuration: f.duration, animationDelay: f.delay, '--drift': f.drift, '--y': f.y } as React.CSSProperties}>{i % 3 ? '❄\uFE0E' : '•'}</i>
       ))}
       <SnowPile />
     </div>
