@@ -4443,6 +4443,13 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
   .pap-snowman-wave { animation:none; }
   .pap-tree-lights circle { animation:none; }
 }
+/* Gambar layar diam per akun: gambar utuh di tengah, sisanya warna langit & salju */
+.pap-idle-picture { background:linear-gradient(#6f97c0,#86a8cb 38%,#e3e3ec 62%,#f1eef0); opacity:0; transition:opacity 2s ease; }
+.pap-idle-picture.tall { opacity:1; }
+.pap-idle-picture.melting { opacity:0; transition:opacity .6s ease!important; }
+.pap-idle-picture img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+@media (min-aspect-ratio:1/1) { .pap-idle-picture img { width:100vh; height:100vh; margin:auto; -webkit-mask-image:linear-gradient(90deg,transparent,#000 9% 91%,transparent); mask-image:linear-gradient(90deg,transparent,#000 9% 91%,transparent); } }
+@media (max-aspect-ratio:1/1) { .pap-idle-picture img { width:100vw; height:100vw; margin:auto; -webkit-mask-image:linear-gradient(transparent,#000 9% 91%,transparent); mask-image:linear-gradient(transparent,#000 9% 91%,transparent); } }
 @media print { .pap-snow, .pap-breadcrumb .pap-xmas-tree, .pap-xmas-scene { display:none; } }
 
 /* ---------- Pop up ucapan hari raya (components/pap/greeting-popup.tsx) ---------- */
