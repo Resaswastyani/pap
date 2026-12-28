@@ -22,7 +22,7 @@ export function GreetingPopup() {
       const today = todayWib()
       const greeting = GREETINGS.find((g) => today >= g.from && today <= g.to) ?? null
       let seen: string | null = null
-      try { seen = localStorage.getItem(KEY) } catch {}
+      try { seen = localStorage.getItem(KEY) } catch { /* penyimpanan browser diblokir: ucapan tetap tampil */ }
       setShown(greeting && seen !== `${greeting.id}:${today}` ? greeting : null)
     }
     check()
@@ -31,21 +31,29 @@ export function GreetingPopup() {
   }, [])
 
   const close = () => {
-    if (shown) try { localStorage.setItem(KEY, `${shown.id}:${todayWib()}`) } catch {}
+    if (shown) try { localStorage.setItem(KEY, `${shown.id}:${todayWib()}`) } catch { /* penyimpanan browser diblokir: tidak diingat */ }
     setShown(null)
   }
   useEffect(() => {
     if (!shown || !ready) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    // Klik di area gelap di luar gambar juga menutup
+    const onClick = (e: MouseEvent) => e.target instanceof Element && e.target.classList.contains('pap-greeting') && close()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('click', onClick)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('click', onClick)
+    }
   })
 
   if (!shown) return null
   // Baru tampil setelah gambarnya selesai dimuat; gambar gagal dimuat = tidak ada pop up kosong
   return (
-    <div className="pap-greeting" hidden={!ready} role="dialog" aria-modal="true" aria-label={shown.alt} onClick={(e) => e.target === e.currentTarget && close()}>
+    // aislop-ignore-next-line jsx-a11y/prefer-tag-over-role -- overlay penuh layar yang disembunyikan sampai gambarnya selesai dimuat
+    <div className="pap-greeting" hidden={!ready} role="dialog" aria-modal="true" aria-label={shown.alt}>
       <div>
+        {/* aislop-ignore-next-line next/no-img-element -- gambar statis yang sudah dikompres; butuh onLoad / naturalWidth asli */}
         <img key={shown.id} src={shown.src} alt={shown.alt} width={1080} height={1350} ref={(el) => { if (el?.complete && el.naturalWidth) setReady(true) }} onLoad={() => setReady(true)} onError={() => setShown(null)} />
         <button type="button" onClick={close} aria-label="Tutup ucapan"><X /></button>
       </div>

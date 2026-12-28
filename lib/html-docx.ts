@@ -89,7 +89,7 @@ function applyCss(el: El, rules: Rule[]) {
 const pt = (v: string | undefined, of = 0) => {
   const n = parseFloat(v ?? '')
   if (!Number.isFinite(n)) return 0
-  return /px$/.test(v!) ? n * 0.75 : /cm$/.test(v!) ? n * 28.35 : /%$/.test(v!) ? (n * of) / 100 : n
+  return v!.endsWith('px') ? n * 0.75 : v!.endsWith('cm') ? n * 28.35 : v!.endsWith('%') ? (n * of) / 100 : n
 }
 const hex = (v: string | undefined) => {
   const m = v?.match(/#([\da-f]{6}|[\da-f]{3})\b/i)?.[1]
@@ -115,6 +115,7 @@ const isBlock = (n: Node) => isEl(n) && BLOCK.has(n.tag)
 const sizeOf = (css: Css) => pt(css['font-size']) || 10
 const isBold = (css: Css) => /bold|[6-9]00/.test(css['font-weight'] ?? '')
 
+// aislop-ignore-next-line complexity/function-too-long, complexity/deep-nesting -- pengubah HTML ke Word: fungsi bantu berbagi gambar, gaya & lebar halaman yang sama
 export async function htmlToDocx(html: string, cssText: string, title: string, origin: string) {
   const root = parseHtml(html)
   const { page, rules } = parseCss(`${DEFAULT_CSS}\n${cssText}`)
@@ -124,7 +125,7 @@ export async function htmlToDocx(html: string, cssText: string, title: string, o
   const pictures = new Map<string, Buffer>()
   for (const src of new Set(all(root).filter((e) => e.tag === 'img').map((e) => e.attrs.src ?? ''))) {
     const token = src.match(/\/api\/ttd\/([a-f0-9]{32})$/)?.[1]
-    const data = /\/logo-pap\.png$/.test(src) ? await loadLogo(origin) : token ? (await ttdImage(token))?.data : undefined
+    const data = src.endsWith('/logo-pap.png') ? await loadLogo(origin) : token ? (await ttdImage(token))?.data : undefined
     if (data) pictures.set(src, data)
   }
 
@@ -231,12 +232,13 @@ export async function htmlToDocx(html: string, cssText: string, title: string, o
   }
 
   // Lebar kolom: dari CSS bila ada, sisanya mengikuti isi (seperti tabel otomatis di browser)
+  // aislop-ignore-next-line complexity/deep-nesting -- hitungan lebar per baris, sel, dan kolom gabungan
   function columns(rows: El[][], total: number, full: boolean) {
     const count = Math.max(1, ...rows.map((r) => r.reduce((n, c) => n + (Number(c.attrs.colspan) || 1), 0)))
-    const fixed = new Array<number>(count).fill(0)
-    const min = new Array<number>(count).fill(8)
-    const max = new Array<number>(count).fill(8)
-    const text = new Array<boolean>(count).fill(false) // kolom berisi teks (bukan nomor / nominal): yang mendapat sisa lebar
+    const fixed = Array.from({ length: count }, () => 0)
+    const min = Array.from({ length: count }, () => 8)
+    const max = Array.from({ length: count }, () => 8)
+    const text = Array.from({ length: count }, () => false) // kolom berisi teks (bukan nomor / nominal): yang mendapat sisa lebar
     for (const row of rows) {
       let col = 0
       for (const cell of row) {

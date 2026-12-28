@@ -225,6 +225,7 @@ export function QuotationForm({ user, edit, copy, prefill, onClose, onSaved }: {
   // Syarat & ketentuan default dari template dokumen (bila belum diisi); baris "Harga belum termasuk PPN" hanya ikut bila PPN tidak dikenakan
   useEffect(() => {
     if (!data) return
+    // aislop-ignore-next-line react/set-state-in-effect -- mengisi nilai awal form setelah template dokumen selesai dimuat
     setValues((v) => ({ ...v, syarat: v.syarat || syncPpnNote(data.doc.syarat || '', v.pakai_ppn, data.doc.syarat) }))
     // Penawaran baru: nomor pertama di Template dokumen terpilih
     setTeleponKop((list) => (list.length || base ? list : lines(data.doc.telepon).slice(0, 1)))

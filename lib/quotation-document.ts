@@ -44,6 +44,7 @@ export const documentNomor = (q: Quotation, jenis: DocJenis) => String(jenis ===
 // Isi dokumen siap cetak (teks polos, belum di-escape): satu sumber untuk halaman cetak / PDF (HTML) dan Word (.docx)
 type Sign = { title: string; nama: string; org: string; ttd?: QuotationSignature; catatan?: string[] }
 export type QuotationView = ReturnType<typeof quotationView>
+// aislop-ignore-next-line complexity/function-too-long -- menyusun seluruh isi penawaran sebagai satu sumber untuk PDF & Word
 export function quotationView({ q, items, doc, signatures }: Awaited<ReturnType<typeof loadQuotationDocument>>, jenis: DocJenis, origin = '') {
   const ttdPerusahaan = signatures.perusahaan
   const ttdCustomer = signatures.customer

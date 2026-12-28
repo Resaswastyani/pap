@@ -339,7 +339,7 @@ export function SampleForm({ prospect, resubmit, resubmitItems, onClose, onSaved
         <Field label="Special request customer (opsional)" full><textarea className="pap-input" rows={2} maxLength={5000} value={values.special_request} onChange={set('special_request')} /></Field>
         {resubmit && <Field label="Catatan untuk PPIC" full><input className="pap-input" maxLength={1000} value={values.catatan} onChange={set('catatan')} placeholder="Apa yang berubah dari sample sebelumnya" /></Field>}
         <Field label="Lampiran (opsional)" full><AttachmentInput value={attachments} onChange={setAttachments} drive /></Field>
-        {progress && <p className="pap-muted full" role="status">{progress}</p>}
+        {progress && <output className="pap-muted full">{progress}</output>}
         <datalist id="pap-jenis-sample">{JENIS.map((j) => <option key={j} value={j} />)}</datalist>
       </form>
     </Modal>
