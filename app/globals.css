@@ -4412,23 +4412,35 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 .pap-tree-lights circle:nth-child(even) { animation-delay:-1.2s; }
 .pap-snow { position:fixed; inset:0; z-index:14; overflow:hidden; pointer-events:none; }
 .pap-snow i { position:absolute; top:-24px; color:#6ea6e4; font-style:normal; line-height:1; opacity:.8; will-change:transform; animation:pap-snowfall linear infinite; }
-/* Tumpukan salju: mulai setelah 15 detik, penuh sekitar 3 menit */
-.pap-snow-pile { position:absolute; right:0; bottom:0; left:0; height:90px; overflow:hidden; }
-.pap-snow-pile > div { height:100%; transition:transform .65s ease-in, opacity .65s ease-in; }
+/* Gunung salju: lapisan depan naik dulu, lalu bukit pinus, puncak gunung, terakhir langit sampai layar tertutup penuh */
+.pap-snow:has(.pap-snow-pile.tall) { z-index:62; }
+.pap-snow-pile { position:absolute; inset:0; overflow:hidden; }
+.pap-snow-pile > div { position:absolute; inset:0; transition:transform .65s ease-in, opacity .65s ease-in; }
 .pap-snow-pile.melting > div { transform:translateY(100%); opacity:0; }
-.pap-snow-pile svg { display:block; width:100%; height:100%; filter:drop-shadow(0 -1px 2px rgb(90 130 180 / .28)); transform:translateY(110%); animation:pap-snowpile 180s ease-out 15s forwards; }
+.pap-snow-pile.full, .pap-snow-pile.tall path, .pap-snow-pile.tall circle { pointer-events:auto; }
+.pap-mount { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; transform:translateY(60%); will-change:transform; animation:pap-snowpile 100s ease-out forwards; }
+.pap-mount.mid { transform:translateY(75%); animation-duration:150s; animation-delay:25s; }
+.pap-mount.back { transform:translateY(100%); animation-duration:165s; animation-delay:45s; }
+.pap-mount-sky { position:absolute; inset:0; background:linear-gradient(#6fa5de,#d6e8fa 75%); opacity:0; animation:pap-mount-sky 45s linear 170s forwards; }
+.pap-snowman-wave { transform-origin:48px -106px; animation:pap-snowman-wave 1.8s ease-in-out infinite alternate; }
 @keyframes pap-snowpile { to { transform:translateY(0); } }
+@keyframes pap-mount-sky { to { opacity:1; } }
+@keyframes pap-snowman-wave { from { transform:rotate(-12deg); } to { transform:rotate(14deg); } }
 @keyframes pap-snowfall { from { transform:translate3d(0,0,0) rotate(0); } to { transform:translate3d(var(--drift),calc(100vh + 48px),0) rotate(320deg); } }
 @keyframes pap-twinkle { 50% { opacity:.35; } }
 @media (min-width:801px) and (max-width:1100px) {
   html.pap-xmas .pap-nav-item::after { content:''; position:absolute; top:4px; left:calc(50% - 17px); width:15px; height:12.5px; background:var(--pap-hat) center / contain no-repeat; transform:rotate(-16deg); pointer-events:none; }
 }
 @media (min-width:801px) and (max-height:640px) { .pap-xmas-scene { height:38px; } }
-@media (max-width:800px) { .pap-snow i:nth-child(n+13) { display:none; } .pap-snow-pile { height:64px; } html:has(.pap-bottom-nav) .pap-snow-pile { bottom:calc(67px + env(safe-area-inset-bottom)); } }
+@media (max-width:800px) { .pap-snow i:nth-child(n+13) { display:none; } }
 /* Perangkat yang efek animasinya dimatikan (setelan Windows, hemat baterai HP): salju tetap jatuh, karena aturan umum di atas memendekkan semua animasi jadi .01ms */
 @media (prefers-reduced-motion:reduce) {
   .pap-snow i { animation-duration:var(--dur)!important; }
-  .pap-snow-pile svg { animation-duration:180s!important; }
+  .pap-mount { animation-duration:100s!important; }
+  .pap-mount.mid { animation-duration:150s!important; }
+  .pap-mount.back { animation-duration:165s!important; }
+  .pap-mount-sky { animation-duration:45s!important; }
+  .pap-snowman-wave { animation:none; }
   .pap-tree-lights circle { animation:none; }
 }
 @media print { .pap-snow, .pap-breadcrumb .pap-xmas-tree, .pap-xmas-scene { display:none; } }
