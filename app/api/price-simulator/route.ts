@@ -9,7 +9,7 @@ export const GET = handle(async () => {
   return NextResponse.json(await loadSimData(user))
 })
 
-// { bahan, prospect_id | customer_id, lebar, tebal, include_ppn, harga: [polos, 1W, 2W, 3W, 4W], catatan? }
+// { bahan, prospect_id | customer_id, nama_produk, lebar, tebal, jumlah_order, include_ppn, harga: [polos, 1W, 2W, 3W, 4W], catatan? }
 export const POST = handle(async (request: Request) => {
   const user = await requireUser()
   requireWriter(user)

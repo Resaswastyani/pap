@@ -13,7 +13,7 @@ const MENU = 'simulator-harga'
 export const SIM_PAGE = 'Simulator Kalkulator Harga Jual'
 type Row = RowDataPacket & Record<string, unknown>
 export type Simulasi = Isian & {
-  id: number; nomor: string; bahan: Bahan; prospect_id: number | null; customer_id: number | null; nama_customer: string
+  id: number; nomor: string; bahan: Bahan; prospect_id: number | null; customer_id: number | null; nama_customer: string; nama_produk: string | null
   acuan: Acuan; biji: HargaBiji; indeks_min: number; catatan: string | null; status: SimStatus; versi: number
   approval_note: string | null; approved_name: string | null; approved_at: string | null
   created_by: number | null; created_name: string | null; created_at: string; updated_at: string
@@ -44,7 +44,7 @@ export const isApprover = async (user: UserProfile) => (await approvers()).some(
 
 const toAcuan = (r: Row): Acuan => ({
   judul: String(r.judul), nama_order: String(r.nama_order), supplier: String(r.supplier), lebar: Number(r.lebar), tebal: Number(r.tebal), kec_blow: Number(r.kec_blow),
-  per_warna: Number(r.per_warna), gpf_polos: Number(r.gpf_polos), waste_persen: Number(r.waste_persen), jumlah_order: Number(r.jumlah_order),
+  per_warna: Number(r.per_warna), tinta_persen: Number(r.tinta_persen), gpf_polos: Number(r.gpf_polos), waste_persen: Number(r.waste_persen), jumlah_order: Number(r.jumlah_order),
 })
 async function loadAcuan() {
   const [rows] = await db.query<Row[]>('SELECT * FROM price_sim_settings')
@@ -74,9 +74,10 @@ const text = (v: unknown) => (v ? String(v) : null)
 const id = (v: unknown) => (v ? Number(v) : null)
 function toSimulasi(r: Row): Simulasi {
   const { biji, ...acuan } = JSON.parse(String(r.acuan)) as Acuan & { biji: HargaBiji }
+  const jumlah = r.jumlah_order === null ? acuan.jumlah_order : Number(r.jumlah_order)
   return {
     id: Number(r.id), nomor: `SHJ-${String(r.id).padStart(4, '0')}`, bahan: r.bahan as Bahan, prospect_id: id(r.prospect_id), customer_id: id(r.customer_id),
-    nama_customer: String(r.nama_customer), lebar: Number(r.lebar), tebal: Number(r.tebal), include_ppn: !!r.include_ppn, harga: JSON.parse(String(r.harga)) as (number | null)[],
+    nama_customer: String(r.nama_customer), nama_produk: text(r.nama_produk), lebar: Number(r.lebar), tebal: Number(r.tebal), jumlah_order: jumlah, include_ppn: !!r.include_ppn, harga: JSON.parse(String(r.harga)) as (number | null)[],
     acuan, biji, indeks_min: Number(r.indeks_min), catatan: text(r.catatan), status: r.status as SimStatus, versi: Number(r.versi),
     approval_note: text(r.approval_note), approved_name: text(r.approved_name), approved_at: text(r.approved_at),
     created_by: id(r.created_by), created_name: text(r.created_name), created_at: String(r.created_at), updated_at: String(r.updated_at),
@@ -109,35 +110,36 @@ function readIsian(body: Record<string, unknown>): Isian {
   if (harga.every((h) => h === null)) fail(400, 'Isi minimal satu harga ke customer.')
   return {
     lebar: Math.round(angka(body.lebar, 'Lebar (cm)', 1, 500) * 100) / 100, tebal: Math.round(angka(body.tebal, 'Tebal (mm)', 0.005, 1) * 1e4) / 1e4,
-    include_ppn: body.include_ppn === true, harga,
+    jumlah_order: bulat(body.jumlah_order, 'Jml order (kg)', 1, 100_000_000), include_ppn: body.include_ppn === true, harga,
   }
 }
 
 // Dihitung ulang di server dengan acuan & harga biji terbaru. Setiap simpan menilai ulang: indeks < 1 selalu kembali menunggu Direksi.
 export async function saveSimulasi(old: Simulasi | null, body: Record<string, unknown>, user: UserProfile) {
   const bahan = BAHAN.find((b) => b === body.bahan) ?? fail(400, 'Pilih jenis bahan.')
+  const produk = str(body.nama_produk, 160) || fail(400, 'Isi nama produk.')
   const isian = readIsian(body)
   const target = await readTarget({ prospect_id: body.prospect_id, customer_id: body.customer_id }, user)
   const semua = await loadAcuan()
   const acuan = semua[kalkulatorOf(bahan)]
   const biji = (await loadHargaBiji(semua)).biji[bahan] ?? fail(400, `Harga biji ${bahan.toUpperCase()} dari ${acuan.supplier} belum ada di Info Harga Bahan Baku.`)
-  const hasil = hitung(acuan, biji.harga, isian)
+  const hasil = hitung(acuan, biji.harga, isian, kalkulatorOf(bahan))
   const status: SimStatus = hasil.perluPersetujuan ? 'menunggu' : 'aman'
   const [[nama]] = await db.query<Row[]>('SELECT COALESCE((SELECT nama_usaha FROM prospects WHERE id = ?), (SELECT name FROM customers WHERE id = ?)) AS nama', [target.prospectId, target.customerId])
   const values = [
-    bahan, target.prospectId, target.customerId, String(nama.nama).slice(0, 200), isian.lebar, isian.tebal, isian.include_ppn ? 1 : 0,
+    bahan, target.prospectId, target.customerId, String(nama.nama).slice(0, 200), produk, isian.lebar, isian.tebal, isian.jumlah_order, isian.include_ppn ? 1 : 0,
     JSON.stringify(isian.harga), JSON.stringify({ ...acuan, biji }), Math.min(hasil.indeksMin!, 99999), str(body.catatan, 500) || null, status,
   ]
   let simId = old?.id
   if (old) {
     await db.query(
-      `UPDATE price_simulations SET bahan = ?, prospect_id = ?, customer_id = ?, nama_customer = ?, lebar = ?, tebal = ?, include_ppn = ?, harga = ?, acuan = ?, indeks_min = ?, catatan = ?, status = ?,
+      `UPDATE price_simulations SET bahan = ?, prospect_id = ?, customer_id = ?, nama_customer = ?, nama_produk = ?, lebar = ?, tebal = ?, jumlah_order = ?, include_ppn = ?, harga = ?, acuan = ?, indeks_min = ?, catatan = ?, status = ?,
        versi = versi + 1, approval_note = NULL, approved_by = NULL, approved_at = NULL, updated_by = ?, updated_at = NOW() WHERE id = ?`, [...values, user.id, old.id],
     )
   } else {
     const [res] = await db.query<ResultSetHeader>(
-      `INSERT INTO price_simulations (bahan, prospect_id, customer_id, nama_customer, lebar, tebal, include_ppn, harga, acuan, indeks_min, catatan, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...values, user.id],
+      `INSERT INTO price_simulations (bahan, prospect_id, customer_id, nama_customer, nama_produk, lebar, tebal, jumlah_order, include_ppn, harga, acuan, indeks_min, catatan, status, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...values, user.id],
     )
     simId = res.insertId
   }
@@ -150,7 +152,7 @@ export async function saveSimulasi(old: Simulasi | null, body: Record<string, un
 }
 
 async function kirim(users: number[], sim: Simulasi, title: string, body: string) {
-  await pushToUsers(await notify(users, { type: 'quotation', title, body: `${sim.nomor} · ${body}`, page: SIM_PAGE, pageId: sim.id, refKey: `simharga:${sim.id}:${sim.versi}:${sim.status}` }))
+  await pushToUsers(await notify(users, { type: 'quotation', title, body: [sim.nomor, sim.nama_produk, body].filter(Boolean).join(' · '), page: SIM_PAGE, pageId: sim.id, refKey: `simharga:${sim.id}:${sim.versi}:${sim.status}` }))
 }
 
 // versi: mencegah Direksi menyetujui harga yang baru saja diubah marketing
@@ -167,7 +169,7 @@ export async function putuskan(sim: Simulasi, setuju: boolean, catatan: string |
 
 const LABEL: Record<keyof Acuan, string> = {
   judul: 'Judul acuan', nama_order: 'Nama order', supplier: 'Supplier acuan', lebar: 'Lebar acuan', tebal: 'Tebal acuan', kec_blow: 'Kec blow',
-  per_warna: 'Per warna', gpf_polos: 'GPF polos', waste_persen: 'Waste & BS (%)', jumlah_order: 'Jml order (kg)',
+  per_warna: 'Per warna', tinta_persen: 'HPP tinta solvent (%)', gpf_polos: 'GPF polos', waste_persen: 'Waste & BS (%)', jumlah_order: 'Jml order awal (kg)',
 }
 export async function saveAcuan(body: Record<string, unknown>, user: UserProfile): Promise<{ kode: Kalkulator; changes: ActivityChange[] }> {
   if (!user.role.isSuperAdmin) fail(403, 'Acuan kalkulator hanya bisa diubah Super Admin.')
@@ -180,7 +182,7 @@ export async function saveAcuan(body: Record<string, unknown>, user: UserProfile
     supplier: suppliers.find((s) => s.toLowerCase() === str(body.supplier, 80).toLowerCase()) ?? fail(400, 'Pilih supplier dari Info Harga Bahan Baku.'),
     lebar: Math.round(angka(body.lebar, 'Lebar (cm)', 1, 500) * 100) / 100, tebal: Math.round(angka(body.tebal, 'Tebal (mm)', 0.005, 1) * 1e4) / 1e4,
     kec_blow: Math.round(angka(body.kec_blow, 'Kec blow', 1, 1000) * 100) / 100,
-    per_warna: bulat(body.per_warna, 'Per warna', 0, 1_000_000), gpf_polos: bulat(body.gpf_polos, 'GPF polos', 0, 1_000_000),
+    per_warna: bulat(body.per_warna, 'Per warna', 0, 1_000_000), tinta_persen: Math.round(angka(body.tinta_persen, 'HPP tinta solvent (%)', 0, 100) * 100) / 100, gpf_polos: bulat(body.gpf_polos, 'GPF polos', 0, 1_000_000),
     waste_persen: Math.round(angka(body.waste_persen, 'Waste & BS (%)', 0, 100) * 100) / 100, jumlah_order: bulat(body.jumlah_order, 'Jml order', 1, 100_000_000),
   }
   const keys = Object.keys(LABEL) as (keyof Acuan)[]

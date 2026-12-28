@@ -13,16 +13,16 @@ import { api, askReason, confirmDialog, Field, formatDate, Modal, Notice, Pager,
 
 type Draft = {
   id: number | null; nomor: string; bahan: Bahan; mode: 'prospek' | 'customer'; prospect: ProspectOption | null; customer: CustomerOption | null
-  lebar: string; tebal: string; ppn: boolean; harga: (number | null)[]; catatan: string
+  produk: string; lebar: string; tebal: string; jumlah: string | null; ppn: boolean; harga: (number | null)[]; catatan: string
 }
 const UKURAN: Record<Bahan, { lebar: string; tebal: string }> = { hd: { lebar: '18,5', tebal: '0,05' }, pe: { lebar: '18,5', tebal: '0,05' }, pp: { lebar: '16', tebal: '0,035' } }
 const KOSONG = [null, null, null, null, null]
-const baru = (bahan: Bahan): Draft => ({ id: null, nomor: '', bahan, mode: 'prospek', prospect: null, customer: null, ...UKURAN[bahan], ppn: false, harga: KOSONG, catatan: '' })
+const baru = (bahan: Bahan): Draft => ({ id: null, nomor: '', bahan, mode: 'prospek', prospect: null, customer: null, produk: '', ...UKURAN[bahan], jumlah: null, ppn: false, harga: KOSONG, catatan: '' })
 const dariSimulasi = (s: Simulasi): Draft => ({
   id: s.id, nomor: s.nomor, bahan: s.bahan, mode: s.prospect_id ? 'prospek' : 'customer',
   prospect: s.prospect_id ? { id: s.prospect_id, nama_usaha: s.nama_customer, kota: null, kontak_nama: null, alamat: null, status: 'baru' as ProspectOption['status'] } : null,
   customer: !s.prospect_id && s.customer_id ? { id: s.customer_id, name: s.nama_customer, customer_no: null, bill_city: null } : null,
-  lebar: toInput(s.lebar), tebal: toInput(s.tebal), ppn: s.include_ppn, harga: s.harga, catatan: s.catatan ?? '',
+  produk: s.nama_produk ?? '', jumlah: String(s.jumlah_order), lebar: toInput(s.lebar), tebal: toInput(s.tebal), ppn: s.include_ppn, harga: s.harga, catatan: s.catatan ?? '',
 })
 
 function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData; draft: Draft; onDraft: (d: Draft) => void; onAcuan: () => void; onSaved: (s: Simulasi) => void }) {
@@ -34,10 +34,12 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
   const biji = data.biji[draft.bahan]
   const lebar = toNum(draft.lebar)
   const tebal = toNum(draft.tebal)
-  const hasil = biji && lebar > 0 && tebal > 0 ? hitung(acuan, biji.harga, { lebar, tebal, include_ppn: draft.ppn, harga: draft.harga }) : null
+  // null = belum diketik: memakai jumlah order awal dari acuan
+  const jumlah = draft.jumlah === null ? acuan.jumlah_order : Number(draft.jumlah)
+  const hasil = biji && lebar > 0 && tebal > 0 && jumlah > 0 ? hitung(acuan, biji.harga, { lebar, tebal, jumlah_order: jumlah, include_ppn: draft.ppn, harga: draft.harga }, kode) : null
   const boleh = draft.id ? data.can.update : data.can.create
   const target = draft.mode === 'prospek' ? { prospect_id: draft.prospect?.id } : { customer_id: draft.customer?.id }
-  const siap = !!hasil && hasil.indeksMin !== null && !!(target.prospect_id ?? target.customer_id)
+  const siap = !!hasil && !!draft.produk.trim() && hasil.indeksMin !== null && !!(target.prospect_id ?? target.customer_id)
 
   // Ukuran contoh ikut berganti antar HD/PE dan PP selama belum diubah
   function pilihBahan(bahan: Bahan) {
@@ -49,7 +51,7 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
     setBusy(true)
     setError('')
     try {
-      const json = { bahan: draft.bahan, ...target, lebar: draft.lebar, tebal: draft.tebal, include_ppn: draft.ppn, harga: draft.harga, catatan: draft.catatan }
+      const json = { bahan: draft.bahan, ...target, nama_produk: draft.produk, lebar: draft.lebar, tebal: draft.tebal, jumlah_order: jumlah, include_ppn: draft.ppn, harga: draft.harga, catatan: draft.catatan }
       const res = await api<{ item: Simulasi }>(draft.id ? `/api/price-simulator/${draft.id}` : '/api/price-simulator', { method: draft.id ? 'PUT' : 'POST', json })
       onSaved(res.item)
     } catch (err) {
@@ -79,14 +81,16 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
               {draft.mode === 'prospek' ? <ProspectSelect value={draft.prospect} onChange={(prospect) => set({ prospect })} /> : <CustomerSelect value={draft.customer} onChange={(customer) => set({ customer })} />}
             </div>
           </Field>
+          <Field label="Nama produk"><input className="pap-input" required maxLength={160} value={draft.produk} onChange={(e) => set({ produk: e.target.value })} placeholder="mis. Plastik laundry HD jinjing" /></Field>
           <Field label="Lebar (cm)"><input className="pap-input" inputMode="decimal" required value={draft.lebar} onChange={(e) => set({ lebar: e.target.value })} /></Field>
           <Field label="Tebal (mm)"><input className="pap-input" inputMode="decimal" required value={draft.tebal} onChange={(e) => set({ tebal: e.target.value })} /></Field>
+          <Field label="Jml order (kg)"><input className="pap-input" inputMode="numeric" required value={jumlah ? formatNumber(jumlah) : ''} onChange={(e) => set({ jumlah: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Field>
         </div>
         {!biji && <Notice>Harga biji {draft.bahan.toUpperCase()} dari {acuan.supplier} belum ada di menu Info Harga Bahan Baku.</Notice>}
-        {biji && !hasil && <Notice>Isi lebar dan tebal dengan angka lebih dari 0.</Notice>}
+        {biji && !hasil && <Notice>Isi lebar, tebal, dan jml order dengan angka lebih dari 0.</Notice>}
         {biji && hasil && (
           <>
-            <AcuanBlocks acuan={acuan} biji={biji} hasil={hasil} />
+            <AcuanBlocks acuan={acuan} biji={biji} hasil={hasil} jumlahOrder={jumlah} />
             <div className="pap-sim-ppn">
               <label className="pap-check"><input type="checkbox" checked={draft.ppn} onChange={(e) => set({ ppn: e.target.checked })} /> <b>Include PPN 11%</b></label>
               <small>{draft.ppn ? `Harga yang diketik dikalikan 1,11. Contoh: 50.000 menjadi ${formatNumber(denganPpn(50000))}.` : 'Tidak dicentang: harga yang diketik dianggap sudah termasuk PPN. Centang bila harganya belum termasuk PPN.'}</small>
@@ -110,7 +114,7 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
 function Detail({ sim, canApprove, onClose, onDone }: { sim: Simulasi; canApprove: boolean; onClose: () => void; onDone: (message: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const hasil = hitung(sim.acuan, sim.biji.harga, sim)
+  const hasil = hitung(sim.acuan, sim.biji.harga, sim, kalkulatorOf(sim.bahan))
   async function putuskan(action: 'setujui' | 'tolak') {
     const catatan = action === 'tolak' ? await askReason({ title: `Tolak harga ${sim.nomor}`, label: 'Alasan ditolak', confirmLabel: 'Tolak harga' }) : null
     if (action === 'tolak' ? !catatan : !(await confirmDialog({ title: 'Setujui harga ini?', message: `${sim.nomor} untuk ${sim.nama_customer}, indeks profit ${formatIndeks(sim.indeks_min)}.`, confirmLabel: 'Setujui' }))) return
@@ -125,13 +129,13 @@ function Detail({ sim, canApprove, onClose, onDone }: { sim: Simulasi; canApprov
   }
   const putusan = sim.status === 'menunggu' && canApprove
   return (
-    <Modal wide title={`${sim.nomor} · ${sim.nama_customer}`} subtitle={`${sim.bahan.toUpperCase()} · ${formatNumber(sim.lebar)} cm × ${formatNumber(sim.tebal, 4)} mm · dibuat ${sim.created_name ?? '-'}, ${formatDate(sim.created_at, true)}`} onClose={onClose}
+    <Modal wide title={`${sim.nomor} · ${sim.nama_customer}`} subtitle={`${sim.nama_produk ? `${sim.nama_produk} · ` : ''}${sim.bahan.toUpperCase()} · ${formatNumber(sim.lebar)} cm × ${formatNumber(sim.tebal, 4)} mm · dibuat ${sim.created_name ?? '-'}, ${formatDate(sim.created_at, true)}`} onClose={onClose}
       footer={<><button type="button" className="pap-btn" onClick={onClose}>Tutup</button>{putusan && <><button type="button" className="pap-btn danger" disabled={busy} onClick={() => putuskan('tolak')}><X /> Tolak</button><button type="button" className="pap-primary-button" disabled={busy} onClick={() => putuskan('setujui')}><Check /> Setujui</button></>}</>}>
       {error && <Notice onClose={() => setError('')}>{error}</Notice>}
       <div className="pap-detail-badges"><SimBadge status={sim.status} /><span className="pap-status neutral">{sim.include_ppn ? 'Harga dikali PPN 11%' : 'Harga sudah termasuk PPN'}</span></div>
       {sim.approved_name && <p className="pap-hint">Diputuskan {sim.approved_name}, {formatDate(sim.approved_at, true)}{sim.approval_note ? `: ${sim.approval_note}` : ''}</p>}
       {sim.catatan && <p className="pap-hint">Catatan marketing: {sim.catatan}</p>}
-      <div className="pap-sim-detail"><HasilTable hasil={hasil} ppn={sim.include_ppn} harga={sim.harga} /><AcuanBlocks acuan={sim.acuan} biji={sim.biji} hasil={hasil} /></div>
+      <div className="pap-sim-detail"><HasilTable hasil={hasil} ppn={sim.include_ppn} harga={sim.harga} /><AcuanBlocks acuan={sim.acuan} biji={sim.biji} hasil={hasil} jumlahOrder={sim.jumlah_order} /></div>
     </Modal>
   )
 }
@@ -155,7 +159,7 @@ export function PriceSimulatorPage({ user, focusId }: { user: UserProfile; focus
   }, [load])
 
   const items = useMemo(() => data?.items ?? [], [data])
-  const shown = items.filter((s) => (!status || s.status === status) && `${s.nomor} ${s.nama_customer} ${s.created_name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const shown = items.filter((s) => (!status || s.status === status) && `${s.nomor} ${s.nama_customer} ${s.nama_produk ?? ''} ${s.created_name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const paged = usePaged(shown, [status, q])
   const detail = items.find((s) => s.id === detailId)
   const milikku = (s: Simulasi) => !!data?.can.semua || s.created_by === user.id
@@ -193,7 +197,7 @@ export function PriceSimulatorPage({ user, focusId }: { user: UserProfile; focus
           <section className="pap-table-card">
             <div className="pap-card-head"><div><h2>Simulasi tersimpan</h2><p>Angka memakai harga bahan dan acuan saat simulasi disimpan.</p></div></div>
             <div className="pap-filters">
-              <input className="pap-input" aria-label="Cari simulasi" placeholder="Cari customer, nomor, atau pembuat" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="pap-input" aria-label="Cari simulasi" placeholder="Cari customer, produk, nomor, atau pembuat" value={q} onChange={(e) => setQ(e.target.value)} />
               <select className="pap-select" aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="">Semua status</option>
                 {Object.entries(SIM_STATUS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
@@ -206,7 +210,7 @@ export function PriceSimulatorPage({ user, focusId }: { user: UserProfile; focus
                   {paged.items.map((s) => (
                     <tr key={s.id}>
                       <td><div className="pap-cell-title">{s.nama_customer}</div><small className="pap-muted">{s.nomor}</small></td>
-                      <td>{s.bahan.toUpperCase()} · {formatNumber(s.lebar)} cm × {formatNumber(s.tebal, 4)} mm</td>
+                      <td>{s.nama_produk && <div className="pap-cell-title">{s.nama_produk}</div>}{s.bahan.toUpperCase()} · {formatNumber(s.lebar)} cm × {formatNumber(s.tebal, 4)} mm</td>
                       <td>{formatIndeks(s.indeks_min)}</td>
                       <td><SimBadge status={s.status} /></td>
                       <td>{formatDate(s.created_at)}<br /><small className="pap-muted">{s.created_name ?? '-'}</small></td>

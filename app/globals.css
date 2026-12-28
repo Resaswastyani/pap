@@ -4515,7 +4515,9 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 .pap-sim-form { display:grid; gap:16px; min-width:0; padding:4px 22px 22px; }
 .pap-sim-form > * { min-width:0; }
 .pap-sim-form .pap-notice { margin:0; }
-.pap-sim-inputs { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items:end; gap:16px; }
+.pap-sim-inputs { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); align-items:end; gap:16px; }
+.pap-sim-inputs > * { grid-column:span 2; }
+.pap-sim-inputs > :nth-child(-n+2) { grid-column:span 3; }
 .pap-sim-blocks { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
 .pap-sim-blocks section { padding:14px 16px; border:1px solid #ecd98a; border-radius:12px; background:#fff9dc; }
 .pap-sim-blocks h3 { margin:0; font-size:13px; }
@@ -4547,7 +4549,8 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 @media (max-width:800px) {
   .pap-sim-form { padding:4px 14px 16px; }
   .pap-sim-inputs { grid-template-columns:1fr 1fr; }
-  .pap-sim-inputs > :first-child { grid-column:1 / -1; }
+  .pap-sim-inputs > * { grid-column:auto; }
+  .pap-sim-inputs > :nth-child(-n+2), .pap-sim-inputs > :last-child { grid-column:1 / -1; }
   .pap-sim-blocks, .pap-sim-detail .pap-sim-blocks { grid-template-columns:1fr; }
   .pap-sim-save > button { flex:1 1 100%; justify-content:center; }
 }

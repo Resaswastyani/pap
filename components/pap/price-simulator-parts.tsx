@@ -24,8 +24,9 @@ function Baris({ label, value }: { label: string; value: string }) {
 }
 
 // Blok kuning di Excel: acuan standar, GPF, HPP bahan, dan estimasi pengerjaan
-export function AcuanBlocks({ acuan, biji, hasil }: { acuan: Acuan; biji: HargaBiji; hasil: Hasil }) {
+export function AcuanBlocks({ acuan, biji, hasil, jumlahOrder }: { acuan: Acuan; biji: HargaBiji; hasil: Hasil; jumlahOrder: number }) {
   const { standar, order } = hasil
+  const tinta = acuan.tinta_persen ? `HPP tinta solvent ${formatNumber(acuan.tinta_persen)}%` : ''
   const kg = (v: number) => `${formatNumber(v)} kg`
   return (
     <div className="pap-sim-blocks">
@@ -40,6 +41,7 @@ export function AcuanBlocks({ acuan, biji, hasil }: { acuan: Acuan; biji: HargaB
           <Baris label="Berat / 24 jam" value={kg(standar.beratPerHari)} />
           <Baris label="GPF polos" value={formatRupiah(acuan.gpf_polos)} />
           <Baris label="GPF per warna" value={formatRupiah(acuan.per_warna)} />
+          {tinta && <Baris label={tinta} value={formatRupiah(Math.round(standar.tinta))} />}
         </dl>
       </section>
       <section>
@@ -51,6 +53,8 @@ export function AcuanBlocks({ acuan, biji, hasil }: { acuan: Acuan; biji: HargaB
           <Baris label="Berat / 24 jam" value={kg(order.beratPerHari)} />
           <Baris label="GPF polos" value={formatRupiah(Math.round(order.gpf[0]))} />
           <Baris label="GPF per warna" value={formatRupiah(Math.round(order.perWarna))} />
+          {tinta && <Baris label={tinta} value={formatRupiah(Math.round(order.tinta))} />}
+          {tinta && <Baris label="Tambahan GPF / warna" value={formatRupiah(Math.round(order.perWarna - order.tinta))} />}
         </dl>
       </section>
       <section>
@@ -66,7 +70,7 @@ export function AcuanBlocks({ acuan, biji, hasil }: { acuan: Acuan; biji: HargaB
         <h3>Estimasi pengerjaan</h3>
         <p>Dihitung dari mulai proses produksi.</p>
         <dl>
-          <Baris label="Jml order" value={kg(acuan.jumlah_order)} />
+          <Baris label="Jml order" value={kg(jumlahOrder)} />
           <Baris label="Jml shift" value={formatNumber(hasil.shift)} />
           <Baris label="Jml hari" value={`${formatNumber(hasil.hari)} hari kerja`} />
         </dl>
@@ -100,8 +104,8 @@ export function HasilTable({ hasil, ppn, harga, onHarga }: { hasil: Hasil; ppn: 
 }
 
 const ANGKA = [
-  ['lebar', 'Lebar (cm)'], ['tebal', 'Tebal (mm)'], ['kec_blow', 'Kec blow (cm/det)'], ['per_warna', 'GPF per warna (Rp)'],
-  ['gpf_polos', 'GPF polos (Rp)'], ['waste_persen', 'Waste & BS (%)'], ['jumlah_order', 'Jml order (kg)'],
+  ['lebar', 'Lebar (cm)'], ['tebal', 'Tebal (mm)'], ['kec_blow', 'Kec blow (cm/det)'], ['per_warna', 'GPF per warna (Rp)'], ['tinta_persen', 'HPP tinta solvent (%)'],
+  ['gpf_polos', 'GPF polos (Rp)'], ['waste_persen', 'Waste & BS (%)'], ['jumlah_order', 'Jml order awal (kg)'],
 ] as const
 type AngkaKey = (typeof ANGKA)[number][0]
 
@@ -111,7 +115,7 @@ export function AcuanForm({ kode, data, onClose, onSaved }: { kode: Kalkulator; 
   const [judul, setJudul] = useState(acuan.judul)
   const [namaOrder, setNamaOrder] = useState(acuan.nama_order)
   const [supplier, setSupplier] = useState(acuan.supplier)
-  const [angka, setAngka] = useState(() => Object.fromEntries(ANGKA.map(([k]) => [k, toInput(acuan[k])])) as Record<AngkaKey, string>)
+  const [angka, setAngka] = useState(() => Object.fromEntries(ANGKA.map(([k]) => [k, toInput(acuan[k] ?? 0)])) as Record<AngkaKey, string>)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function save(e: React.FormEvent) {

@@ -10,12 +10,12 @@ export const CETAK = ['Polos', 'Print 1W', 'Print 2W', 'Print 3W', 'Print 4W'] a
 
 export type Acuan = {
   judul: string; nama_order: string; lebar: number; tebal: number; kec_blow: number
-  per_warna: number; gpf_polos: number; waste_persen: number; jumlah_order: number; supplier: string
+  per_warna: number; tinta_persen?: number; gpf_polos: number; waste_persen: number; jumlah_order: number; supplier: string
 }
 // Harga dari menu Info Harga Bahan Baku (Rp/kg, belum PPN)
 export type HargaBiji = { harga: number; tanggal: string; supplier: string }
 // harga: per jenis cetak (urutan CETAK), null = tidak diisi
-export type Isian = { lebar: number; tebal: number; include_ppn: boolean; harga: (number | null)[] }
+export type Isian = { lebar: number; tebal: number; jumlah_order: number; include_ppn: boolean; harga: (number | null)[] }
 
 const DENSITAS = 0.9
 const kecepatan = (blow: number, lebar: number, tebal: number) => {
@@ -26,15 +26,19 @@ const kecepatan = (blow: number, lebar: number, tebal: number) => {
 const perCetak = (polos: number, perWarna: number) => CETAK.map((_, i) => polos + perWarna * i)
 export const denganPpn = (harga: number) => Math.round(harga * (100 + PPN * 100)) / 100
 
-export function hitung(acuan: Acuan, biji: number, isian: Isian) {
-  const standar = { ...kecepatan(acuan.kec_blow, acuan.lebar, acuan.tebal), gpf: perCetak(acuan.gpf_polos, acuan.per_warna) }
+// kalkulator menentukan apakah HPP tinta ikut mengurangi GPF hasil: di Excel hanya HD/PE yang dikurangi, PP tidak
+export function hitung(acuan: Acuan, biji: number, isian: Isian, kalkulator: Kalkulator) {
+  // Simulasi dari sebelum revisi tidak punya tinta_persen: tetap dihitung dengan rumus lama
+  const tintaPersen = (acuan.tinta_persen ?? 0) / 100
+  const standar = { ...kecepatan(acuan.kec_blow, acuan.lebar, acuan.tebal), tinta: acuan.per_warna * tintaPersen }
   const laju = kecepatan(acuan.kec_blow, isian.lebar, isian.tebal)
   const perWarna = (acuan.tebal / isian.tebal) * acuan.per_warna
-  const order = { ...laju, perWarna, gpf: perCetak((acuan.gpf_polos * standar.beratPerHari) / laju.beratPerHari, perWarna) }
+  const tinta = perWarna * tintaPersen
+  const order = { ...laju, perWarna, tinta, gpf: perCetak((acuan.gpf_polos * standar.beratPerHari) / laju.beratPerHari, perWarna - tinta) }
   const bijiIncl = denganPpn(biji)
   const waste = (bijiIncl * acuan.waste_persen) / 100
   const hpp = bijiIncl + waste
-  const hari = acuan.jumlah_order / laju.beratPerHari
+  const hari = isian.jumlah_order / laju.beratPerHari
   const baris = CETAK.map((cetak, i) => {
     // Dibulatkan ke atas ke rupiah penuh, supaya mengetik harga minimal yang tampil pasti lolos
     const batas = hpp + order.gpf[i] * (1 + PPN)
@@ -42,7 +46,7 @@ export function hitung(acuan: Acuan, biji: number, isian: Isian) {
     const diketik = isian.harga[i]
     if (!diketik) return { cetak, minimal, hargaIncl: null, indeks: null, gpf: null, selisih: null, dibawah: false }
     const hargaIncl = isian.include_ppn ? denganPpn(diketik) : diketik
-    const gpf = (hargaIncl - hpp) * (1 - PPN)
+    const gpf = (hargaIncl - hpp) * (1 - PPN) - (kalkulator === 'hdpe' && i > 0 ? tinta : 0)
     return { cetak, minimal, hargaIncl, indeks: hargaIncl / batas, gpf, selisih: gpf - order.gpf[i], dibawah: hargaIncl < batas - 1e-6 }
   })
   const indeks = baris.flatMap((b) => (b.indeks === null ? [] : [b.indeks]))
