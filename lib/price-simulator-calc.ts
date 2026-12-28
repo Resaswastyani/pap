@@ -1,0 +1,63 @@
+// Rumus Simulator Kalkulator Harga Jual, sama dengan Excel "Simulator Kalkulator Harga Jual".
+// Tanpa akses database: dipakai layar (hitung langsung) dan server (penentu status persetujuan).
+export const PPN = 0.11
+export const BAHAN = ['hd', 'pe', 'pp'] as const
+export type Bahan = (typeof BAHAN)[number]
+export type Kalkulator = 'hdpe' | 'pp'
+// HD & PE memakai kalkulator yang sama (hanya harga bijinya berbeda)
+export const kalkulatorOf = (bahan: Bahan): Kalkulator => (bahan === 'pp' ? 'pp' : 'hdpe')
+export const CETAK = ['Polos', 'Print 1W', 'Print 2W', 'Print 3W', 'Print 4W'] as const
+
+export type Acuan = {
+  judul: string; nama_order: string; lebar: number; tebal: number; kec_blow: number
+  per_warna: number; gpf_polos: number; waste_persen: number; jumlah_order: number; supplier: string
+}
+// Harga dari menu Info Harga Bahan Baku (Rp/kg, belum PPN)
+export type HargaBiji = { harga: number; tanggal: string; supplier: string }
+// harga: per jenis cetak (urutan CETAK), null = tidak diisi
+export type Isian = { lebar: number; tebal: number; include_ppn: boolean; harga: (number | null)[] }
+
+const DENSITAS = 0.9
+const kecepatan = (blow: number, lebar: number, tebal: number) => {
+  const meterPerJam = (blow / 100) * 3600
+  const beratPerJam = (meterPerJam * lebar) / 100 * 2 * DENSITAS * tebal
+  return { meterPerJam, beratPerJam, beratPerHari: beratPerJam * 24 }
+}
+const perCetak = (polos: number, perWarna: number) => CETAK.map((_, i) => polos + perWarna * i)
+export const denganPpn = (harga: number) => Math.round(harga * (100 + PPN * 100)) / 100
+
+export function hitung(acuan: Acuan, biji: number, isian: Isian) {
+  const standar = { ...kecepatan(acuan.kec_blow, acuan.lebar, acuan.tebal), gpf: perCetak(acuan.gpf_polos, acuan.per_warna) }
+  const laju = kecepatan(acuan.kec_blow, isian.lebar, isian.tebal)
+  const perWarna = (acuan.tebal / isian.tebal) * acuan.per_warna
+  const order = { ...laju, perWarna, gpf: perCetak((acuan.gpf_polos * standar.beratPerHari) / laju.beratPerHari, perWarna) }
+  const bijiIncl = denganPpn(biji)
+  const waste = (bijiIncl * acuan.waste_persen) / 100
+  const hpp = bijiIncl + waste
+  const hari = acuan.jumlah_order / laju.beratPerHari
+  const baris = CETAK.map((cetak, i) => {
+    // Dibulatkan ke atas ke rupiah penuh, supaya mengetik harga minimal yang tampil pasti lolos
+    const batas = hpp + order.gpf[i] * (1 + PPN)
+    const minimal = Math.ceil(batas - 1e-6)
+    const diketik = isian.harga[i]
+    if (!diketik) return { cetak, minimal, hargaIncl: null, indeks: null, gpf: null, selisih: null, dibawah: false }
+    const hargaIncl = isian.include_ppn ? denganPpn(diketik) : diketik
+    const gpf = (hargaIncl - hpp) * (1 - PPN)
+    return { cetak, minimal, hargaIncl, indeks: hargaIncl / batas, gpf, selisih: gpf - order.gpf[i], dibawah: hargaIncl < batas - 1e-6 }
+  })
+  const indeks = baris.flatMap((b) => (b.indeks === null ? [] : [b.indeks]))
+  return {
+    standar, order, bijiIncl, waste, hpp, baris,
+    shift: Math.ceil(hari * 3), hari: Math.ceil(hari),
+    indeksMin: indeks.length ? Math.min(...indeks) : null,
+    // Indeks profit di bawah 1: wajib disetujui Direksi
+    perluPersetujuan: baris.some((b) => b.dibawah),
+  }
+}
+export type Hasil = ReturnType<typeof hitung>
+
+// Indeks 0,998 tidak boleh tampil "1,00"
+export const formatIndeks = (v: number) => (v < 1 ? Math.min(v, 0.99) : v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export const SIM_STATUS = { aman: 'Sesuai standar', menunggu: 'Menunggu Direksi', disetujui: 'Disetujui Direksi', ditolak: 'Ditolak Direksi' } as const
+export type SimStatus = keyof typeof SIM_STATUS

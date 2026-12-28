@@ -4502,3 +4502,45 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
   .pap-rp-date { flex:1 1 150px; }
   .pap-rp-date .pap-input { flex:1; min-width:0; }
 }
+
+/* Simulator Kalkulator Harga Jual */
+.pap-sim-card { margin-bottom:20px; }
+.pap-sim-form { display:grid; gap:16px; min-width:0; padding:4px 22px 22px; }
+.pap-sim-form > * { min-width:0; }
+.pap-sim-form .pap-notice { margin:0; }
+.pap-sim-inputs { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items:end; gap:16px; }
+.pap-sim-blocks { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
+.pap-sim-blocks section { padding:14px 16px; border:1px solid #ecd98a; border-radius:12px; background:#fff9dc; }
+.pap-sim-blocks h3 { margin:0; font-size:13px; }
+.pap-sim-blocks h3 small { color:var(--pap-muted); font-size:11px; font-weight:500; }
+.pap-sim-blocks p { margin:4px 0 8px; color:var(--pap-muted); font-size:11px; line-height:1.5; }
+.pap-sim-blocks dl { margin:0; }
+.pap-sim-blocks dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; padding:6px 0; border-top:1px solid rgb(180 150 40 / .22); font-size:12px; }
+.pap-sim-blocks dt { color:var(--pap-muted); }
+.pap-sim-blocks dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; }
+.dark .pap-sim-blocks section { border-color:rgb(234 200 80 / .3); background:rgb(234 200 80 / .08); }
+.pap-sim-ppn { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; }
+.pap-sim-ppn small { color:var(--pap-muted); font-size:12px; }
+.pap-sim-table td { font-variant-numeric:tabular-nums; }
+.pap-sim-table td .pap-input { width:100%; min-width:120px; max-width:170px; }
+.pap-sim-low td { background:rgb(239 68 68 / .06); }
+.pap-sim-minus { color:#dc2626; }
+.pap-sim-plus { color:#15803d; }
+.dark .pap-sim-minus { color:#f87171; }
+.dark .pap-sim-plus { color:#4ade80; }
+.pap-sim-save { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; }
+.pap-sim-save .pap-field { flex:1 1 260px; }
+.pap-sim-detail { display:grid; gap:16px; min-width:0; margin-top:14px; }
+.pap-sim-detail > * { min-width:0; }
+.pap-sim-detail .pap-sim-blocks { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+@media (max-width:1300px) { .pap-sim-blocks { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (min-width:801px) and (max-width:1100px) { .pap-shell .pap-sim-table { min-width:0; } .pap-shell .pap-sim-table td:first-child, .pap-shell .pap-sim-table th:first-child { min-width:80px; }
+  .pap-sim-table th, .pap-sim-table td { padding-right:7px; padding-left:7px; }
+  .pap-sim-table td .pap-input { min-width:92px; padding-right:8px; padding-left:8px; } }
+@media (max-width:800px) {
+  .pap-sim-form { padding:4px 14px 16px; }
+  .pap-sim-inputs { grid-template-columns:1fr 1fr; }
+  .pap-sim-inputs > :first-child { grid-column:1 / -1; }
+  .pap-sim-blocks, .pap-sim-detail .pap-sim-blocks { grid-template-columns:1fr; }
+  .pap-sim-save > button { flex:1 1 100%; justify-content:center; }
+}

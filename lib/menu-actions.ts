@@ -21,6 +21,7 @@ export const API_MENUS: [string, MenuKey[]][] = [
   ['/api/repeat-order', ['repeat-order']],
   ['/api/complaints', ['kendala-customer']],
   ['/api/products', ['produk']],
+  ['/api/price-simulator', ['simulator-harga']],
   ['/api/quotations', ['quotation']],
   ['/api/order-documents', ['dokumen-order']],
   ['/api/sales-orders', ['dokumen-order']],

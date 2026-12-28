@@ -16,6 +16,7 @@ export const MENU_KEYS = {
   'Stok Barang Jadi': 'stok',
   Quotation: 'quotation',
   'Tabel HPP': 'hpp',
+  'Simulator Kalkulator Harga Jual': 'simulator-harga',
   'Repeat Order': 'repeat-order',
   'Kendala Customer': 'kendala-customer',
   'Dokumen Order': 'dokumen-order',
@@ -101,7 +102,7 @@ export const PERMISSION_MENUS: Partial<Record<MenuKey, string>> = {
 // Tidak termasuk Pengaturan (selalu terbuka) serta menu yang disembunyikan (Tabel HPP, Pembayaran).
 export const MENU_GROUPS: { label: string; items: (keyof typeof MENU_KEYS)[] }[] = [
   { label: 'Ringkasan', items: ['Dashboard', 'Monitoring'] },
-  { label: 'Marketing', items: ['Prospek', 'Jadwal Visit', 'Request Sample', 'Request Desain', 'Customer', 'Order Bulanan', 'Repeat Order', 'Kendala Customer', 'Data Produk', 'Quotation', 'Dokumen Order', 'Pengajuan Analisa Teknik', 'Kalender Konten', 'KPI Marketing'] },
+  { label: 'Marketing', items: ['Prospek', 'Jadwal Visit', 'Request Sample', 'Request Desain', 'Customer', 'Order Bulanan', 'Repeat Order', 'Kendala Customer', 'Data Produk', 'Simulator Kalkulator Harga Jual', 'Quotation', 'Dokumen Order', 'Pengajuan Analisa Teknik', 'Kalender Konten', 'KPI Marketing'] },
   { label: 'Produksi', items: ['Rencana Produksi', 'Analisa Teknik PPIC', 'Info Harga Bahan Baku', 'Kapasitas Produksi', 'Hasil Produksi', 'Faktur Produksi', 'Formulasi Produk', 'Jadwal Shift', 'Stok'] },
   { label: 'Logistik', items: ['Pengiriman', 'Ekspedisi'] },
   { label: 'Teknik', items: ['Analisa Teknik Order', 'Data Mesin', 'Kerusakan Mesin', 'Perawatan Mesin', 'SOP Mesin', 'Sparepart & Peralatan'] },
