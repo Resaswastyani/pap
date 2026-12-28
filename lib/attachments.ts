@@ -82,6 +82,7 @@ export async function addAttachment(owner: AttachmentOwner, ownerId: number, for
   if (fileValue instanceof File && fileValue.size) {
     const file = validAttachmentFile(fileValue, owner === 'prospect' || owner === 'damage_log', owner === 'sample' || owner === 'request_log' ? SAMPLE_ATTACHMENT_MAX_BYTES : ATTACHMENT_MAX_BYTES)
     // execute (bukan query): isi file dikirim apa adanya. query mengubahnya jadi teks hex 2x lipat, file > 8 MB melewati batas 16 MB database
+    // aislop-ignore-next-line security/sql-injection -- nama tabel & kolom dari konstanta OWNERS; semua nilai lewat parameter
     await db.execute(`INSERT INTO ${o.table} (${cols}${o.fk}, kind, name, mime, size, data, uploaded_by) VALUES (${o.type ? '?, ' : ''}?, 'file', ?, ?, ?, ?, ?)`, [
       ...typeVal, ownerId, file.name.slice(0, 255), (file.type || 'application/octet-stream').slice(0, 150), file.size, Buffer.from(await file.arrayBuffer()), userId,
     ])

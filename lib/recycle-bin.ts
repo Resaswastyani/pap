@@ -157,7 +157,9 @@ export async function restoreDeleted(id: number, user: UserProfile) {
           const values = cols.map((c) => decode(data[c]))
           const into = `INSERT INTO \`${table}\` (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES`
           // Baris berisi file besar dikirim lewat execute: query mengubah file jadi teks hex 2x lipat (batas database 16 MB)
+          // aislop-ignore-next-line security/sql-injection -- nama tabel & kolom dari salinan yang dibuat softDelete(); semua nilai lewat parameter
           if (values.some((v) => Buffer.isBuffer(v) && v.length > 4 * 1024 * 1024)) await conn.execute(`${into} (${cols.map(() => '?').join(', ')})`, values as (string | number | Buffer | null)[])
+          // aislop-ignore-next-line security/sql-injection -- nama tabel & kolom dari salinan yang dibuat softDelete(); semua nilai lewat parameter
           else await conn.query(`${into} (?)`, [values])
         } catch (e) {
           await conn.query('ROLLBACK TO SAVEPOINT rb_row')
