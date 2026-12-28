@@ -1,4 +1,4 @@
-// Unggah file besar ke Google Drive perusahaan (lampiran Request Sample > 2 MB).
+// Unggah file besar ke Google Drive perusahaan (lampiran Request Sample > 10 MB).
 // Selalu memakai satu akun khusus, tidak pernah akun lain yang terhubung: file milik perusahaan tidak boleh
 // tersimpan di Drive pribadi. Akunnya dihubungkan Admin di Master Data > Logo & Desain > "Tambah akun Google lain".
 import { fail } from '@/lib/api'

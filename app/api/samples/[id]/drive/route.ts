@@ -5,7 +5,7 @@ import { loadSample, requireRequestMenu } from '@/lib/requests'
 
 type Ctx = { params: Promise<{ id: string }> }
 
-// Lampiran sample di atas 2 MB: minta alamat unggah Google Drive. Setelah terkirim, dicatat lewat POST ../attachments (drive_file_id)
+// Lampiran sample di atas 10 MB: minta alamat unggah Google Drive. Setelah terkirim, dicatat lewat POST ../attachments (drive_file_id)
 export const POST = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireRequestMenu(user, 'sample')

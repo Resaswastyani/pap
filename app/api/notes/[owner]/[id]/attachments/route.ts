@@ -19,7 +19,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   return NextResponse.json({ items: await listAttachments(owner, id), canAdd: access.canAdd })
 })
 
-// Tambah lampiran: multipart "file" (semua format, maks 2 MB) atau "url" (+ "name")
+// Tambah lampiran: multipart "file" (semua format, maks 2 MB; catatan request 10 MB) atau "url" (+ "name")
 export const POST = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   const { owner, id } = await target(ctx)
