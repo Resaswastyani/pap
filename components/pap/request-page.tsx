@@ -233,7 +233,7 @@ function RequestFilters({ status, setStatus, q, setQ, counts, summary, labels, o
 
 // Form pengajuan sample baru, atau ajukan ulang dengan spek revisi (resubmit).
 // Produk sample full custom: diketik bebas dengan spesifikasinya (tidak diambil dari Data Produk / Accurate).
-// Satu request bisa berisi beberapa produk, plus lampiran (file apa pun maks 2 MB, foto langsung, link).
+// Satu request bisa berisi beberapa produk, plus lampiran (file apa pun maks 500 MB, di atas 2 MB ke Google Drive; foto langsung; link).
 type SampleItemForm = {
   key: string; nama_produk: string; jenis: string; ukuran: string; ketebalan: string
   bahan: string; warna_cetak: string; jumlah: string; catatan: string
@@ -250,6 +250,7 @@ export function SampleForm({ prospect, resubmit, resubmitItems, onClose, onSaved
   onClose: () => void
   onSaved: (message: string, id: number) => void
 }) {
+  const [progress, setProgress] = useState('') // unggah file besar ke Google Drive
   const [target, setTarget] = useState<{ prospect_id: number | null; customer_id: number | null }>({ prospect_id: prospect?.id ?? null, customer_id: null })
   const [items, setItems] = useState<SampleItemForm[]>(() =>
     resubmitItems?.length
@@ -286,7 +287,7 @@ export function SampleForm({ prospect, resubmit, resubmitItems, onClose, onSaved
         id = res.id
         message = `Request sample ${res.nomor} terkirim ke PPIC.`
       }
-      const failed = await uploadPendingAttachments(`/api/samples/${id}/attachments`, attachments)
+      const failed = await uploadPendingAttachments(`/api/samples/${id}/attachments`, attachments, { onProgress: setProgress })
       onSaved(failed.length ? `${message} Sebagian lampiran gagal diunggah: ${failed.join(' ')}` : message, id)
     } catch (err) {
       setError((err as Error).message)
@@ -337,7 +338,8 @@ export function SampleForm({ prospect, resubmit, resubmitItems, onClose, onSaved
         <Field label="Catatan umum (opsional)" full><textarea className="pap-input" rows={2} maxLength={5000} value={values.spesifikasi} onChange={set('spesifikasi')} /></Field>
         <Field label="Special request customer (opsional)" full><textarea className="pap-input" rows={2} maxLength={5000} value={values.special_request} onChange={set('special_request')} /></Field>
         {resubmit && <Field label="Catatan untuk PPIC" full><input className="pap-input" maxLength={1000} value={values.catatan} onChange={set('catatan')} placeholder="Apa yang berubah dari sample sebelumnya" /></Field>}
-        <Field label="Lampiran (opsional)" full><AttachmentInput value={attachments} onChange={setAttachments} /></Field>
+        <Field label="Lampiran (opsional)" full><AttachmentInput value={attachments} onChange={setAttachments} drive /></Field>
+        {progress && <p className="pap-muted full" role="status">{progress}</p>}
         <datalist id="pap-jenis-sample">{JENIS.map((j) => <option key={j} value={j} />)}</datalist>
       </form>
     </Modal>
@@ -507,7 +509,7 @@ function SampleDetail({ id, user, onClose, onChanged }: { id: number; user: User
           {item.special_request && <div className="full"><dt>Special request</dt><dd className="pap-prewrap">{item.special_request}</dd></div>}
           {item.feedback && s !== 'revisi' && <div className="full"><dt>Tanggapan customer</dt><dd className="pap-prewrap">{item.feedback}</dd></div>}
         </dl>
-        <AttachmentPanel title="Lampiran sample" basePath={`/api/samples/${item.id}/attachments`} fileBase="/api/samples/attachments" canAdd={item.status !== 'batal'} currentUserId={user.id} isAdmin={user.role.isAdmin} />
+        <AttachmentPanel drive title="Lampiran sample" basePath={`/api/samples/${item.id}/attachments`} fileBase="/api/samples/attachments" canAdd={item.status !== 'batal'} currentUserId={user.id} isAdmin={user.role.isAdmin} />
         <Timeline logs={logs} labels={SAMPLE_LABEL} user={user} onChanged={load} />
       </Modal>
       {resubmit && <SampleForm resubmit={item} resubmitItems={items} onClose={() => setResubmit(false)} onSaved={(text) => { setResubmit(false); load(); onChanged(text) }} />}

@@ -14,7 +14,7 @@ export const GET = handle(async (_request: Request, ctx: Ctx) => {
   return NextResponse.json({ items: await listAttachments('sample', sample.id) })
 })
 
-// Lampiran sample (file apa pun maks 2 MB, foto langsung, atau link): oleh semua yang terlibat (Marketing, PPIC, Produksi)
+// Lampiran sample (file sampai 2 MB, file besar yang sudah ada di Google Drive, foto langsung, atau link): oleh semua yang terlibat (Marketing, PPIC, Produksi)
 export const POST = handle(async (request: Request, ctx: Ctx) => {
   const user = await requireUser()
   requireRequestMenu(user, 'sample')

@@ -2,6 +2,7 @@ import type { RowDataPacket } from 'mysql2'
 import { NextResponse } from 'next/server'
 import { fail, str } from '@/lib/api'
 import { db } from '@/lib/db'
+import { fetchDriveFile, trashDriveFile, uploadedDriveFile } from '@/lib/drive-upload'
 import { readLink } from '@/lib/marketing'
 import { ATTACHMENT_MAX_BYTES, VIDEO_ATTACHMENT_MAX_BYTES } from '@/lib/permissions'
 
@@ -47,6 +48,10 @@ export function validAttachmentFile(value: unknown, allowVideo = false) {
   return value
 }
 
+// File besar: isinya di Google Drive perusahaan, kolom url = "drive:<id file>" dan data kosong
+const DRIVE_PREFIX = 'drive:'
+export const driveIdOf = (row: { kind: string; url: string | null }) => (row.kind === 'file' && row.url?.startsWith(DRIVE_PREFIX) ? row.url.slice(DRIVE_PREFIX.length) : null)
+
 const LIST_COLS = 'a.id, a.kind, a.name, a.url, a.mime, a.size, a.uploaded_by, a.created_at, u.name AS uploaded_by_name'
 
 export async function listAttachments(owner: AttachmentOwner, ownerId: number) {
@@ -81,6 +86,14 @@ export async function addAttachment(owner: AttachmentOwner, ownerId: number, for
     ])
     return { kind: 'file' as const, name: file.name }
   }
+  // File yang sudah dikirim browser langsung ke Google Drive (lihat app/api/samples/[id]/drive)
+  const driveId = str(form.get('drive_file_id'), 200)
+  if (driveId && owner === 'sample') {
+    const file = await uploadedDriveFile(driveId, ownerId, userId)
+    const [[exists]] = await db.query<RowDataPacket[]>('SELECT id FROM sample_attachments WHERE sample_id = ? AND url = ?', [ownerId, DRIVE_PREFIX + driveId])
+    if (!exists) await db.query("INSERT INTO sample_attachments (sample_id, kind, name, url, mime, size, uploaded_by) VALUES (?, 'file', ?, ?, ?, ?, ?)", [ownerId, file.name.slice(0, 255), DRIVE_PREFIX + driveId, file.mimeType.slice(0, 150), file.size, userId])
+    return { kind: 'file' as const, name: file.name }
+  }
   const link = readLink(form.get('url'), str(form.get('name'), 255) || undefined)
   await db.query(`INSERT INTO ${o.table} (${cols}${o.fk}, kind, name, url, uploaded_by) VALUES (${o.type ? '?, ' : ''}?, 'link', ?, ?, ?)`, [...typeVal, ownerId, link.name, link.url, userId])
   return { kind: 'link' as const, name: link.name }
@@ -107,10 +120,30 @@ export async function deleteNoteAttachments(owner: NoteOwner, ownerIds: number[]
   if (ownerIds.length) await db.query('DELETE FROM note_attachments WHERE owner_type = ? AND owner_id IN (?)', [owner, ownerIds])
 }
 
+// Lampiran di Google Drive: diteruskan lewat server, jadi file tetap privat dan akses mengikuti hak akses di SIMPAP
+export async function driveAttachmentResponse(row: AttachmentRow, driveId: string, request: Request, download: boolean) {
+  const res = await fetchDriveFile(driveId, request.headers.get('range'))
+  const inline = !download && INLINE.test(row.mime ?? '')
+  const headers = new Headers({
+    'Content-Type': inline ? row.mime! : 'application/octet-stream',
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  for (const h of ['content-length', 'content-range']) if (res.headers.get(h)) headers.set(h, res.headers.get(h)!)
+  return new NextResponse(res.body, { status: res.status, headers })
+}
+export const trashAttachment = async (row: AttachmentRow) => {
+  const id = driveIdOf(row)
+  if (id) await trashDriveFile(id)
+}
+
 // Gambar, PDF & video umum ditampilkan / diputar di browser; format lain selalu diunduh (aman untuk file apa pun)
+const INLINE = /^(image\/(jpeg|png|webp|gif)|application\/pdf|video\/(mp4|webm|quicktime))$/
 export function attachmentResponse(row: AttachmentRow, download: boolean) {
   if (row.kind === 'link') return NextResponse.redirect(row.url!)
-  const inline = !download && /^(image\/(jpeg|png|webp|gif)|application\/pdf|video\/(mp4|webm|quicktime))$/.test(row.mime ?? '')
+  const inline = !download && INLINE.test(row.mime ?? '')
   return new NextResponse(new Uint8Array(row.data!), {
     headers: {
       'Content-Type': inline ? row.mime! : 'application/octet-stream',

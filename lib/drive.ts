@@ -159,7 +159,7 @@ const globalForDrive = globalThis as unknown as { papDriveTokens?: Map<string, {
 export async function googleAccessToken() {
   return accessToken()
 }
-async function accessToken(accountKey?: string) {
+export async function accessToken(accountKey?: string) {
   const accounts = await driveAccounts()
   const account = accountKey ? accounts.find((a) => a.key === accountKey) : accounts[0]
   if (!account) throw new Error('Google Drive belum terhubung.')
