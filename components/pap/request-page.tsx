@@ -233,7 +233,7 @@ function RequestFilters({ status, setStatus, q, setQ, counts, summary, labels, o
 
 // Form pengajuan sample baru, atau ajukan ulang dengan spek revisi (resubmit).
 // Produk sample full custom: diketik bebas dengan spesifikasinya (tidak diambil dari Data Produk / Accurate).
-// Satu request bisa berisi beberapa produk, plus lampiran (file apa pun maks 500 MB, di atas 2 MB ke Google Drive; foto langsung; link).
+// Satu request bisa berisi beberapa produk, plus lampiran (file apa pun maks 500 MB, di atas 10 MB ke Google Drive; foto langsung; link).
 type SampleItemForm = {
   key: string; nama_produk: string; jenis: string; ukuran: string; ketebalan: string
   bahan: string; warna_cetak: string; jumlah: string; catatan: string
@@ -394,7 +394,7 @@ function SampleDetail({ id, user, onClose, onChanged }: { id: number; user: User
   const requester = !!roles.isRequester
   // Pada tahap diajukan, penyetuju memakai tombol Tolak di panel persetujuan; sales pengaju tetap bisa membatalkan
   const canCancel = !['disetujui', 'batal', 'dikirim'].includes(s) && (requester || (s !== 'diajukan' && (roles.ppic || !!roles.approve)))
-  const note = <><textarea className="pap-input" rows={2} maxLength={5000} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan (opsional)" /><div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} /></div></>
+  const note = <><textarea className="pap-input" rows={2} maxLength={5000} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan (opsional)" /><div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} large /></div></>
 
   return (
     <>
@@ -446,7 +446,7 @@ function SampleDetail({ id, user, onClose, onChanged }: { id: number; user: User
             <strong>Review Marketing: cek hasil sample sebelum dikirim ke customer</strong>
             <p className="pap-muted">Bila hasilnya bagus, loloskan lalu kirim. Bila jelek (warna, ukuran, cetakan, kerapian), minta produksi ulang: sample kembali dijadwalkan dan PPIC &amp; Produksi diberi tahu.</p>
             <textarea className="pap-input" rows={2} maxLength={5000} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan review. Wajib diisi bila produksi ulang: bagian hasil yang jelek." />
-            <div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} /></div>
+            <div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} large /></div>
             <div className="pap-inline-actions pap-wrap">
               <button className="pap-btn danger" disabled={busy || !catatan.trim() || !jadwal} onClick={() => act({ status: 'dijadwalkan', jadwal_produksi: jadwal, catatan }, 'Produksi ulang dijadwalkan, PPIC & Produksi diberi tahu.')}><RotateCcw /> Produksi ulang</button>
               <label className="pap-activity-date pap-inline-date"><span>Tanggal produksi ulang</span><input className="pap-input pap-date-inline" type="date" value={jadwal} onChange={(e) => setJadwal(e.target.value)} /></label>
@@ -468,7 +468,7 @@ function SampleDetail({ id, user, onClose, onChanged }: { id: number; user: User
           <div className="pap-inline-panel">
             <strong>Tanggapan customer atas sample</strong>
             <textarea className="pap-input" rows={3} maxLength={5000} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Tanggapan customer. Wajib diisi bila minta revisi: bagian spek apa yang diubah." />
-            <div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} /></div>
+            <div className="pap-note-attach"><AttachmentInput value={noteFiles} onChange={setNoteFiles} large /></div>
             <div className="pap-inline-actions pap-wrap">
               <button className="pap-btn danger" disabled={busy || !catatan.trim()} onClick={() => act({ status: 'revisi', catatan }, 'Revisi spek dicatat, PPIC & Produksi diberi tahu.')}><RotateCcw /> Minta revisi spek</button>
               <span className="pap-spacer" />

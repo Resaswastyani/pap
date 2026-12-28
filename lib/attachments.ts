@@ -4,7 +4,7 @@ import { fail, str } from '@/lib/api'
 import { db } from '@/lib/db'
 import { fetchDriveFile, trashDriveFile, uploadedDriveFile } from '@/lib/drive-upload'
 import { readLink } from '@/lib/marketing'
-import { ATTACHMENT_MAX_BYTES, VIDEO_ATTACHMENT_MAX_BYTES } from '@/lib/permissions'
+import { ATTACHMENT_MAX_BYTES, SAMPLE_ATTACHMENT_MAX_BYTES, VIDEO_ATTACHMENT_MAX_BYTES } from '@/lib/permissions'
 
 // Lampiran generik (file apa pun maks 2 MB, atau link):
 // - prospect / sample: lampiran data Prospek & Request Sample
@@ -39,12 +39,12 @@ const scope = (owner: AttachmentOwner, alias = '') => {
   return { table: o.table, where: `${alias}${o.fk} = ?${o.type ? ` AND ${alias}owner_type = '${o.type}'` : ''}` }
 }
 
-export function validAttachmentFile(value: unknown, allowVideo = false) {
+export function validAttachmentFile(value: unknown, allowVideo = false, max = ATTACHMENT_MAX_BYTES) {
   if (!(value instanceof File) || !value.size) return fail(400, 'File wajib dipilih.')
   if (!value.name.trim()) fail(400, 'Nama file tidak valid.')
   const video = allowVideo && (value.type.startsWith('video/') || /\.(mp4|mov|m4v|3gp|webm|mkv|avi)$/i.test(value.name))
   if (video && value.size > VIDEO_ATTACHMENT_MAX_BYTES) fail(400, `${value.name}: video maksimal 10 MB. Untuk video lebih besar, simpan di Google Drive lalu tambahkan sebagai link.`)
-  if (!video && value.size > ATTACHMENT_MAX_BYTES) fail(400, `${value.name}: ukuran maksimal 2 MB.`)
+  if (!video && value.size > max) fail(400, `${value.name}: ukuran maksimal ${max / 1024 / 1024} MB.`)
   return value
 }
 
@@ -80,8 +80,9 @@ export async function addAttachment(owner: AttachmentOwner, ownerId: number, for
   const typeVal = o.type ? [o.type] : []
   const fileValue = form.get('file')
   if (fileValue instanceof File && fileValue.size) {
-    const file = validAttachmentFile(fileValue, owner === 'prospect' || owner === 'damage_log')
-    await db.query(`INSERT INTO ${o.table} (${cols}${o.fk}, kind, name, mime, size, data, uploaded_by) VALUES (${o.type ? '?, ' : ''}?, 'file', ?, ?, ?, ?, ?)`, [
+    const file = validAttachmentFile(fileValue, owner === 'prospect' || owner === 'damage_log', owner === 'sample' || owner === 'request_log' ? SAMPLE_ATTACHMENT_MAX_BYTES : ATTACHMENT_MAX_BYTES)
+    // execute (bukan query): isi file dikirim apa adanya. query mengubahnya jadi teks hex 2x lipat, file > 8 MB melewati batas 16 MB database
+    await db.execute(`INSERT INTO ${o.table} (${cols}${o.fk}, kind, name, mime, size, data, uploaded_by) VALUES (${o.type ? '?, ' : ''}?, 'file', ?, ?, ?, ?, ?)`, [
       ...typeVal, ownerId, file.name.slice(0, 255), (file.type || 'application/octet-stream').slice(0, 150), file.size, Buffer.from(await file.arrayBuffer()), userId,
     ])
     return { kind: 'file' as const, name: file.name }

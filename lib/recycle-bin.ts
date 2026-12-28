@@ -154,7 +154,11 @@ export async function restoreDeleted(id: number, user: UserProfile) {
         const cols = Object.keys(data).filter((c) => !skip?.has(c))
         await conn.query('SAVEPOINT rb_row')
         try {
-          await conn.query(`INSERT INTO \`${table}\` (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES (?)`, [cols.map((c) => decode(data[c]))])
+          const values = cols.map((c) => decode(data[c]))
+          const into = `INSERT INTO \`${table}\` (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES`
+          // Baris berisi file besar dikirim lewat execute: query mengubah file jadi teks hex 2x lipat (batas database 16 MB)
+          if (values.some((v) => Buffer.isBuffer(v) && v.length > 4 * 1024 * 1024)) await conn.execute(`${into} (${cols.map(() => '?').join(', ')})`, values as (string | number | Buffer | null)[])
+          else await conn.query(`${into} (?)`, [values])
         } catch (e) {
           await conn.query('ROLLBACK TO SAVEPOINT rb_row')
           const code = (e as { code?: string }).code

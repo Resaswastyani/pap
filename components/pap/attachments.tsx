@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Clipboard, Download, FileText, Link2, Paperclip, Trash2, X } from 'lucide-react'
 import { attachmentPreview } from '@/lib/attachment-preview'
-import { ATTACHMENT_MAX_BYTES, DRIVE_ATTACHMENT_MAX_BYTES, VIDEO_ATTACHMENT_MAX_BYTES } from '@/lib/permissions'
+import { ATTACHMENT_MAX_BYTES, DRIVE_ATTACHMENT_MAX_BYTES, SAMPLE_ATTACHMENT_MAX_BYTES, VIDEO_ATTACHMENT_MAX_BYTES } from '@/lib/permissions'
 import { compressImage, isCompressibleImage } from './compress'
 import { pdfFirstPage } from './pdf-preview'
 import { api, formatDate, formatSize, Notice, confirmDialog } from './ui'
@@ -21,29 +21,31 @@ const isVideo = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|3gp|
 
 // Foto dari kamera HP biasanya > 2 MB: perkecil ke JPEG sampai muat; file lain > 2 MB ditolak.
 // allowVideo (lampiran Prospek): video boleh sampai 10 MB.
-// drive (Request Sample): file selain gambar di atas 2 MB dikirim ke Google Drive perusahaan, tanpa dikompres.
-async function fitFile(file: File, allowVideo = false, drive = false): Promise<File> {
+// large (Request Sample): file selain gambar sampai 10 MB. drive: di atas 10 MB dikirim ke Google Drive perusahaan, tanpa dikompres.
+async function fitFile(file: File, allowVideo = false, drive = false, large = drive): Promise<File> {
   if (allowVideo && isVideo(file)) {
     if (file.size <= VIDEO_ATTACHMENT_MAX_BYTES) return file
     throw new Error(`${file.name}: video ${formatSize(file.size)}, maksimal 10 MB. Simpan di Google Drive lalu tambahkan sebagai link.`)
   }
-  if (file.size <= ATTACHMENT_MAX_BYTES) return file
-  if (drive && !isCompressibleImage(file)) {
+  const compressible = isCompressibleImage(file)
+  const max = large && !compressible ? SAMPLE_ATTACHMENT_MAX_BYTES : ATTACHMENT_MAX_BYTES
+  if (file.size <= max) return file
+  if (drive && !compressible) {
     if (file.size > DRIVE_ATTACHMENT_MAX_BYTES) throw new Error(`${file.name}: ukuran ${formatSize(file.size)}, maksimal 500 MB.`)
     const { ready } = await api<{ ready: boolean }>('/api/samples/drive')
     if (!ready) throw new Error(`${file.name}: ukuran ${formatSize(file.size)}. Penyimpanan file besar belum aktif (akun Google Drive belum terhubung). Unggah ke Google Drive lalu tempel link-nya.`)
     return file
   }
-  if (!isCompressibleImage(file)) throw new Error(`${file.name}: ukuran ${formatSize(file.size)}, maksimal 2 MB.`)
+  if (!compressible) throw new Error(`${file.name}: ukuran ${formatSize(file.size)}, maksimal ${max / 1024 / 1024} MB.${large ? ' File lebih besar bisa diunggah di bagian Lampiran sample.' : ''}`)
   return compressImage(file, ATTACHMENT_MAX_BYTES)
 }
 
-async function fitFiles(list: File[], allowVideo = false, drive = false) {
+async function fitFiles(list: File[], allowVideo = false, drive = false, large = drive) {
   const ok: File[] = []
   const errors: string[] = []
   for (const f of list) {
     try {
-      ok.push(await fitFile(f, allowVideo, drive))
+      ok.push(await fitFile(f, allowVideo, drive, large))
     } catch (e) {
       errors.push((e as Error).message)
     }
@@ -108,7 +110,7 @@ function FileButtons({ disabled, onFiles }: { disabled?: boolean; onFiles: (file
 
 // Isian lampiran yang belum dikirim (dipakai di form tambah); diunggah setelah data tersimpan
 // pasteImages: gambar yang ditempel (Ctrl+V) selama form terbuka langsung masuk lampiran
-export function AttachmentInput({ value, onChange, allowVideo = false, pasteImages = false, drive = false }: { value: PendingAttachments; onChange: (v: PendingAttachments) => void; allowVideo?: boolean; pasteImages?: boolean; drive?: boolean }) {
+export function AttachmentInput({ value, onChange, allowVideo = false, pasteImages = false, drive = false, large = drive }: { value: PendingAttachments; onChange: (v: PendingAttachments) => void; allowVideo?: boolean; pasteImages?: boolean; drive?: boolean; large?: boolean }) {
   const url = value.draft?.url ?? ''
   const name = value.draft?.name ?? ''
   const setUrl = (v: string) => onChange({ ...value, draft: { url: v, name } })
@@ -120,7 +122,7 @@ export function AttachmentInput({ value, onChange, allowVideo = false, pasteImag
   }
   async function addFiles(list: File[], fromCamera: boolean) {
     const named = fromCamera ? list.map((f) => new File([f], cameraName(), { type: f.type })) : list
-    const { ok, errors } = await fitFiles(named, allowVideo, drive)
+    const { ok, errors } = await fitFiles(named, allowVideo, drive, large)
     setError(errors.join(' '))
     if (ok.length) onChange({ ...value, files: [...value.files, ...ok] })
   }
@@ -130,7 +132,7 @@ export function AttachmentInput({ value, onChange, allowVideo = false, pasteImag
       {pasteImages && <div className="pap-paste-hint"><Clipboard /> Tempel screenshot langsung di sini dengan <kbd>Ctrl</kbd>+<kbd>V</kbd> (atau tekan <kbd>PrtSc</kbd> / <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> dulu untuk mengambil layar).</div>}
       <div className="pap-attach-row">
         <FileButtons onFiles={addFiles} />
-        <small className="pap-muted">{drive ? 'Semua format file, maks 500 MB. File di atas 2 MB disimpan di Google Drive perusahaan; gambar besar dikompres otomatis.' : allowVideo ? 'Foto, video (maks 10 MB), atau file lain (maks 2 MB). Foto besar dikompres otomatis.' : 'Semua format file, maks 2 MB per file. Gambar lebih besar dikompres otomatis ke 2 MB.'}</small>
+        <small className="pap-muted">{drive ? 'Semua format file, maks 500 MB. File di atas 10 MB disimpan di Google Drive perusahaan; gambar besar dikompres otomatis.' : large ? 'Semua format file, maks 10 MB per file. Gambar besar dikompres otomatis ke 2 MB.' : allowVideo ? 'Foto, video (maks 10 MB), atau file lain (maks 2 MB). Foto besar dikompres otomatis.' : 'Semua format file, maks 2 MB per file. Gambar lebih besar dikompres otomatis ke 2 MB.'}</small>
       </div>
       <div className="pap-attach-row">
         <input className="pap-input" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Link (opsional): Google Drive, katalog, dll." onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink() } }} />
@@ -192,7 +194,7 @@ async function postToDrive(basePath: string, file: File, onProgress?: (text: str
 // Unggah satu per satu (batas body request 4,5 MB); mengembalikan pesan untuk yang gagal
 export async function uploadPendingAttachments(basePath: string, pending: PendingAttachments, drive?: { onProgress: (text: string) => void }) {
   const failed: string[] = []
-  for (const file of pending.files) await (drive && file.size > ATTACHMENT_MAX_BYTES ? postToDrive(basePath, file, drive.onProgress) : postAttachment(basePath, { file })).catch((e) => failed.push((e as Error).message))
+  for (const file of pending.files) await (drive && file.size > SAMPLE_ATTACHMENT_MAX_BYTES ? postToDrive(basePath, file, drive.onProgress) : postAttachment(basePath, { file })).catch((e) => failed.push((e as Error).message))
   for (const link of pendingLinks(pending)) await postAttachment(basePath, link).catch((e) => failed.push((e as Error).message))
   return failed
 }

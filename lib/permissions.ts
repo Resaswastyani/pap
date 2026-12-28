@@ -34,7 +34,8 @@ export const PERMISSIONS = {
 export const PRODUCT_FILE_MAX_BYTES = 4 * 1024 * 1024
 // Lampiran Prospek & Request Sample: semua format, maks 2 MB per file
 export const ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024
-// Lampiran Request Sample: file di atas 2 MB disimpan di Google Drive perusahaan (lib/drive-upload.ts)
+// Lampiran & catatan Request Sample: maks 10 MB per file di SIMPAP; lampiran di atas itu ke Google Drive perusahaan (lib/drive-upload.ts)
+export const SAMPLE_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 export const DRIVE_ATTACHMENT_MAX_BYTES = 500 * 1024 * 1024
 // Lampiran Prospek: video boleh sampai 10 MB (sama dengan materi Training); file lain tetap 2 MB
 export const VIDEO_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
