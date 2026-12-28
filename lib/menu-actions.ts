@@ -33,6 +33,7 @@ export const API_MENUS: [string, MenuKey[]][] = [
   ['/api/production/finished', ['hasil-produksi']],
   ['/api/production/stages', ['hasil-produksi']],
   ['/api/production', ['jadwal-produksi']],
+  ['/api/resin-prices', ['info-harga-bahan']],
   ['/api/capacity', ['kapasitas-produksi']],
   ['/api/faktur', ['faktur-produksi']],
   ['/api/formulations', ['formulasi']],

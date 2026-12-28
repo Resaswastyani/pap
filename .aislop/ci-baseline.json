@@ -1510,7 +1510,7 @@
       "rule": "jsx-a11y/no-autofocus",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "8f69f72d2299a693",
+      "fingerprint": "733f4a0d225b1002",
       "count": 1
     },
     {
@@ -1524,7 +1524,7 @@
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "8f69f72d2299a693",
+      "fingerprint": "733f4a0d225b1002",
       "count": 1
     },
     {
@@ -2536,24 +2536,10 @@
       "count": 1
     },
     {
-      "rule": "next/no-html-link-for-pages",
-      "engine": "lint",
-      "file": "components/pap/master-data-page.tsx",
-      "fingerprint": "fd60fa8d5d559ffa",
-      "count": 1
-    },
-    {
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/master-data-page.tsx",
       "fingerprint": "68902d52ef514a0c",
-      "count": 1
-    },
-    {
-      "rule": "react/preserve-manual-memoization",
-      "engine": "lint",
-      "file": "components/pap/master-data-page.tsx",
-      "fingerprint": "db254b10da5fe80b",
       "count": 1
     },
     {
@@ -3222,13 +3208,6 @@
       "count": 1
     },
     {
-      "rule": "react-hooks/exhaustive-deps",
-      "engine": "lint",
-      "file": "components/pap/prospect-page.tsx",
-      "fingerprint": "dd3752c0bf117849",
-      "count": 1
-    },
-    {
       "rule": "react/set-state-in-effect",
       "engine": "lint",
       "file": "components/pap/prospect-page.tsx",
@@ -3275,13 +3254,6 @@
       "engine": "lint",
       "file": "components/pap/purchasing-forms.tsx",
       "fingerprint": "c55eca82e84c811e",
-      "count": 1
-    },
-    {
-      "rule": "complexity/function-too-long",
-      "engine": "code-quality",
-      "file": "components/pap/purchasing-page.tsx",
-      "fingerprint": "82e33b782ca58c7f",
       "count": 1
     },
     {
@@ -3359,13 +3331,6 @@
       "engine": "lint",
       "file": "components/pap/quotation-page.tsx",
       "fingerprint": "dd3752c0bf117849",
-      "count": 1
-    },
-    {
-      "rule": "react/set-state-in-effect",
-      "engine": "lint",
-      "file": "components/pap/quotation-page.tsx",
-      "fingerprint": "cf47e177866163f2",
       "count": 1
     },
     {
@@ -4422,13 +4387,6 @@
       "rule": "eslint/no-unused-expressions",
       "engine": "lint",
       "file": "lib/complaints.ts",
-      "fingerprint": "20261749d00a9c66",
-      "count": 1
-    },
-    {
-      "rule": "eslint/no-unused-expressions",
-      "engine": "lint",
-      "file": "lib/complaints.ts",
       "fingerprint": "2e9d3d0a33a0b994",
       "count": 1
     },
@@ -4542,20 +4500,6 @@
       "engine": "security",
       "file": "lib/db.ts",
       "fingerprint": "ee9f73f6cf5cb7d0",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/double-type-assertion",
-      "engine": "ai-slop",
-      "file": "lib/drive.ts",
-      "fingerprint": "29efc105e54a8799",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/double-type-assertion",
-      "engine": "ai-slop",
-      "file": "lib/drive.ts",
-      "fingerprint": "33bdeab621a2244e",
       "count": 1
     },
     {
@@ -4948,20 +4892,6 @@
       "engine": "security",
       "file": "lib/sales-invoices.ts",
       "fingerprint": "cd35fb2824e1370d",
-      "count": 1
-    },
-    {
-      "rule": "unicorn/no-useless-fallback-in-spread",
-      "engine": "lint",
-      "file": "lib/sheet-write.ts",
-      "fingerprint": "7afa9d38686b2d62",
-      "count": 1
-    },
-    {
-      "rule": "unicorn/no-useless-fallback-in-spread",
-      "engine": "lint",
-      "file": "lib/sheet-write.ts",
-      "fingerprint": "891a64879d4418d2",
       "count": 1
     },
     {

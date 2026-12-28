@@ -28,6 +28,8 @@ export const MENU_KEYS = {
   'Rencana Produksi': 'jadwal-produksi',
   // Analisis Bahan Baku: menu sendiri di Produksi, hak aksesnya mengikuti menu Rencana Produksi
   'Analisis Bahan Baku': 'jadwal-produksi',
+  // Harga penawaran biji plastik per supplier (berbeda dari 'Harga Bahan' = harga beli dari PO Accurate)
+  'Info Harga Bahan Baku': 'info-harga-bahan',
   'Kapasitas Produksi': 'kapasitas-produksi',
   'Jadwal Shift': 'jadwal-shift',
   'Hasil Produksi': 'hasil-produksi',
@@ -100,7 +102,7 @@ export const PERMISSION_MENUS: Partial<Record<MenuKey, string>> = {
 export const MENU_GROUPS: { label: string; items: (keyof typeof MENU_KEYS)[] }[] = [
   { label: 'Ringkasan', items: ['Dashboard', 'Monitoring'] },
   { label: 'Marketing', items: ['Prospek', 'Jadwal Visit', 'Request Sample', 'Request Desain', 'Customer', 'Order Bulanan', 'Repeat Order', 'Kendala Customer', 'Data Produk', 'Quotation', 'Dokumen Order', 'Pengajuan Analisa Teknik', 'Kalender Konten', 'KPI Marketing'] },
-  { label: 'Produksi', items: ['Rencana Produksi', 'Analisa Teknik PPIC', 'Kapasitas Produksi', 'Hasil Produksi', 'Faktur Produksi', 'Formulasi Produk', 'Jadwal Shift', 'Stok'] },
+  { label: 'Produksi', items: ['Rencana Produksi', 'Analisa Teknik PPIC', 'Info Harga Bahan Baku', 'Kapasitas Produksi', 'Hasil Produksi', 'Faktur Produksi', 'Formulasi Produk', 'Jadwal Shift', 'Stok'] },
   { label: 'Logistik', items: ['Pengiriman', 'Ekspedisi'] },
   { label: 'Teknik', items: ['Analisa Teknik Order', 'Data Mesin', 'Kerusakan Mesin', 'Perawatan Mesin', 'SOP Mesin', 'Sparepart & Peralatan'] },
   { label: 'Purchasing', items: ['Pengajuan Pembelian', 'PO Pembelian', 'Supplier', 'Harga Bahan', 'Hutang Supplier'] },
