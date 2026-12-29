@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { handle, readJson, requireUser } from '@/lib/api'
-import { listResinPrices, readResinInput, requireResinPrices, resinCan, saveResinPrice } from '@/lib/resin-prices'
+import { listResinPrices, readResinInput, requireResinPrices, requireResinWriter, resinCan, saveResinPrice } from '@/lib/resin-prices'
 
 // Info Harga Bahan Baku: semua riwayat harga per tanggal (terbaru dulu)
 export const GET = handle(async () => {
@@ -13,7 +13,7 @@ export const GET = handle(async () => {
 // Tambah: { tanggal, catatan?, rows: [{ supplier, harga: { hd, pp, pe }, keterangan? }] }
 export const POST = handle(async (request: Request) => {
   const user = await requireUser()
-  requireResinPrices(user)
+  requireResinWriter(user)
   const v = readResinInput(await readJson(request))
   const id = await saveResinPrice(null, v, user.id)
   await logActivity(request, user, {

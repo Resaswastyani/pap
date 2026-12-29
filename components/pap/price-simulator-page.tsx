@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Pencil, Save, X } from 'lucide-react'
 import type { SimData, Simulasi } from '@/lib/price-simulator'
-import { BAHAN, denganPpn, formatIndeks, hitung, kalkulatorOf, SIM_STATUS, type Bahan } from '@/lib/price-simulator-calc'
+import { BAHAN, denganPpn, formatIndeks, hitung, SIM_STATUS, type Bahan } from '@/lib/price-simulator-calc'
 import type { UserProfile } from '@/lib/users'
 import { formatNumber } from './accurate'
 import { ProspectSelect, type ProspectOption } from './marketing'
-import { AcuanBlocks, AcuanForm, HasilTable, NAMA_KALKULATOR, SimBadge, toInput, toNum } from './price-simulator-parts'
+import { AcuanBlocks, AcuanForm, HasilTable, SimBadge, toInput, toNum } from './price-simulator-parts'
 import { CustomerSelect, type CustomerOption } from './product-page'
 import { api, askReason, confirmDialog, Field, formatDate, Modal, Notice, Pager, RowActions, usePaged } from './ui'
 
@@ -29,14 +29,13 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (change: Partial<Draft>) => onDraft({ ...draft, ...change })
-  const kode = kalkulatorOf(draft.bahan)
-  const acuan = data.acuan[kode]
+  const acuan = data.acuan[draft.bahan]
   const biji = data.biji[draft.bahan]
   const lebar = toNum(draft.lebar)
   const tebal = toNum(draft.tebal)
   // null = belum diketik: memakai jumlah order awal dari acuan
   const jumlah = draft.jumlah === null ? acuan.jumlah_order : Number(draft.jumlah)
-  const hasil = biji && lebar > 0 && tebal > 0 && jumlah > 0 ? hitung(acuan, biji.harga, { lebar, tebal, jumlah_order: jumlah, include_ppn: draft.ppn, harga: draft.harga }, kode) : null
+  const hasil = biji && lebar > 0 && tebal > 0 && jumlah > 0 ? hitung(acuan, biji.harga, { lebar, tebal, jumlah_order: jumlah, include_ppn: draft.ppn, harga: draft.harga }, draft.bahan) : null
   const boleh = draft.id ? data.can.update : data.can.create
   const target = draft.mode === 'prospek' ? { prospect_id: draft.prospect?.id } : { customer_id: draft.customer?.id }
   const siap = !!hasil && !!draft.produk.trim() && hasil.indeksMin !== null && !!(target.prospect_id ?? target.customer_id)
@@ -63,7 +62,7 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
   return (
     <section className="pap-table-card pap-sim-card">
       <div className="pap-card-head">
-        <div><h2>{draft.id ? `Ubah ${draft.nomor}` : 'Kalkulator'} {NAMA_KALKULATOR[kode]}</h2><p>Standar berdasarkan biji ori. Blok kuning hanya bisa diubah Super Admin.</p></div>
+        <div><h2>{draft.id ? `Ubah ${draft.nomor}` : 'Kalkulator'} {draft.bahan.toUpperCase()}</h2><p>Standar berdasarkan biji ori. Blok kuning hanya bisa diubah Super Admin.</p></div>
         <div className="pap-segmented">
           {BAHAN.map((b) => <button key={b} type="button" aria-pressed={draft.bahan === b} className={draft.bahan === b ? 'active' : ''} onClick={() => pilihBahan(b)}>{b.toUpperCase()}</button>)}
         </div>
@@ -90,7 +89,7 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
         {biji && !hasil && <Notice>Isi lebar, tebal, dan jml order dengan angka lebih dari 0.</Notice>}
         {biji && hasil && (
           <>
-            <AcuanBlocks acuan={acuan} biji={biji} hasil={hasil} jumlahOrder={jumlah} />
+            <AcuanBlocks acuan={acuan} biji={biji} hasil={hasil} ukuran={{ lebar, tebal, jumlah_order: jumlah }} />
             <div className="pap-sim-ppn">
               <label className="pap-check"><input type="checkbox" checked={draft.ppn} onChange={(e) => set({ ppn: e.target.checked })} /> <b>Include PPN 11%</b></label>
               <small>{draft.ppn ? `Harga yang diketik dikalikan 1,11. Contoh: 50.000 menjadi ${formatNumber(denganPpn(50000))}.` : 'Tidak dicentang: harga yang diketik dianggap sudah termasuk PPN. Centang bila harganya belum termasuk PPN.'}</small>
@@ -114,7 +113,7 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
 function Detail({ sim, canApprove, onClose, onDone }: { sim: Simulasi; canApprove: boolean; onClose: () => void; onDone: (message: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const hasil = hitung(sim.acuan, sim.biji.harga, sim, kalkulatorOf(sim.bahan))
+  const hasil = hitung(sim.acuan, sim.biji.harga, sim, sim.bahan)
   async function putuskan(action: 'setujui' | 'tolak') {
     const catatan = action === 'tolak' ? await askReason({ title: `Tolak harga ${sim.nomor}`, label: 'Alasan ditolak', confirmLabel: 'Tolak harga' }) : null
     if (action === 'tolak' ? !catatan : !(await confirmDialog({ title: 'Setujui harga ini?', message: `${sim.nomor} untuk ${sim.nama_customer}, indeks profit ${formatIndeks(sim.indeks_min)}.`, confirmLabel: 'Setujui' }))) return
@@ -135,7 +134,7 @@ function Detail({ sim, canApprove, onClose, onDone }: { sim: Simulasi; canApprov
       <div className="pap-detail-badges"><SimBadge status={sim.status} /><span className="pap-status neutral">{sim.include_ppn ? 'Harga dikali PPN 11%' : 'Harga sudah termasuk PPN'}</span></div>
       {sim.approved_name && <p className="pap-hint">Diputuskan {sim.approved_name}, {formatDate(sim.approved_at, true)}{sim.approval_note ? `: ${sim.approval_note}` : ''}</p>}
       {sim.catatan && <p className="pap-hint">Catatan marketing: {sim.catatan}</p>}
-      <div className="pap-sim-detail"><HasilTable hasil={hasil} ppn={sim.include_ppn} harga={sim.harga} /><AcuanBlocks acuan={sim.acuan} biji={sim.biji} hasil={hasil} jumlahOrder={sim.jumlah_order} /></div>
+      <div className="pap-sim-detail"><HasilTable hasil={hasil} ppn={sim.include_ppn} harga={sim.harga} /><AcuanBlocks acuan={sim.acuan} biji={sim.biji} hasil={hasil} ukuran={sim} /></div>
     </Modal>
   )
 }
@@ -223,7 +222,7 @@ export function PriceSimulatorPage({ user, focusId }: { user: UserProfile; focus
               <Pager {...paged.pager} noun="simulasi" />
             </div>
           </section>
-          {acuanOpen && <AcuanForm kode={kalkulatorOf(draft.bahan)} data={data} onClose={() => setAcuanOpen(false)} onSaved={() => { setAcuanOpen(false); setMessage('Acuan kalkulator diperbarui.'); load() }} />}
+          {acuanOpen && <AcuanForm kode={draft.bahan} data={data} onClose={() => setAcuanOpen(false)} onSaved={() => { setAcuanOpen(false); setMessage('Acuan kalkulator diperbarui.'); load() }} />}
           {detail && <Detail key={`${detail.id}-${detail.versi}`} sim={detail} canApprove={data.can.approve} onClose={() => setDetailId(null)} onDone={(text) => { setDetailId(null); setMessage(text); load() }} />}
         </>
       )}

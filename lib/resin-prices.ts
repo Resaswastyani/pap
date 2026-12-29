@@ -21,9 +21,15 @@ type InputRow = { supplier: string; harga: Prices; keterangan: string | null }
 export function requireResinPrices(user: UserProfile) {
   if (!user.menus.includes(MENU)) fail(403, 'Anda tidak punya akses ke menu Info Harga Bahan Baku.')
 }
-// Tombol mengikuti matriks aksi per role (Manajemen Role); penegakannya di handle()
+// Semua user boleh melihat; tambah / ubah / hapus hanya PPIC, Purchasing, Admin & Super Admin
+const isWriter = (user: UserProfile) => user.role.isAdmin || user.role.isSuperAdmin || ['ppic', 'purchasing'].includes(user.division.code)
+export function requireResinWriter(user: UserProfile) {
+  requireResinPrices(user)
+  if (!isWriter(user)) fail(403, 'Info harga hanya bisa ditambah atau diubah PPIC, Purchasing, Admin, dan Super Admin.')
+}
+// Tombol juga mengikuti matriks aksi per role (Manajemen Role); penegakan matriksnya di handle()
 export const resinCan = (user: UserProfile) => {
-  const allow = (action: string) => user.role.isSuperAdmin || !user.denied.includes(`${MENU}:${action}`)
+  const allow = (action: string) => user.role.isSuperAdmin || (isWriter(user) && !user.denied.includes(`${MENU}:${action}`))
   return { create: allow('create'), update: allow('update'), delete: allow('delete') }
 }
 

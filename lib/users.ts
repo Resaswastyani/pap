@@ -82,6 +82,8 @@ export async function toProfile(user: UserRow): Promise<UserProfile> {
     allowed.add('tiket')
     // Action Plan terbuka untuk semua; isi dibatasi per akun (lihat lib/action-plan.ts apScope)
     allowed.add('action-plan')
+    // Info Harga Bahan Baku: semua user bisa memantau harga; yang boleh mengubah diatur di lib/resin-prices.ts
+    allowed.add('info-harga-bahan')
     // Matriks Menu x Aksi (Manajemen Role): aksi yang dicabut untuk role ini; "Lihat" dicabut = menu ditutup
     const [deny] = await db.query<(RowDataPacket & { menu_key: string; action: string })[]>('SELECT menu_key, action FROM role_menu_denials WHERE role_id = ?', [user.role_id])
     denied = deny.map((d) => `${d.menu_key}:${d.action}`)

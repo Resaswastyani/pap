@@ -3,13 +3,12 @@
 import { useState } from 'react'
 import { Save } from 'lucide-react'
 import type { SimData } from '@/lib/price-simulator'
-import { formatIndeks, SIM_STATUS, type Acuan, type Hasil, type HargaBiji, type Kalkulator, type SimStatus } from '@/lib/price-simulator-calc'
+import { CETAK, formatIndeks, SIM_STATUS, type Acuan, type Bahan, type Hasil, type HargaBiji, type SimStatus } from '@/lib/price-simulator-calc'
 import { formatNumber, formatRupiah } from './accurate'
 import { api, Field, formatDate, Modal, Notice } from './ui'
 
 const TONE: Record<SimStatus, string> = { aman: 'success', menunggu: 'warning', disetujui: 'success', ditolak: 'danger' }
 export const SimBadge = ({ status }: { status: SimStatus }) => <span className={`pap-status ${TONE[status]}`}>{SIM_STATUS[status]}</span>
-export const NAMA_KALKULATOR: Record<Kalkulator, string> = { hdpe: 'HD/PE', pp: 'PP' }
 
 // Angka yang boleh diketik dengan koma ("18,5") maupun titik
 export const toNum = (v: string) => Number(v.trim().replace(',', '.') || NaN)
@@ -23,8 +22,11 @@ function Baris({ label, value }: { label: string; value: string }) {
   return <div><dt>{label}</dt><dd>{value}</dd></div>
 }
 
+// GPF polos sampai 4 warna
+const BarisGpf = ({ gpf }: { gpf: number[] }) => <>{gpf.map((v, i) => <Baris key={CETAK[i]} label={i ? `GPF ${i}W` : 'GPF polos'} value={formatRupiah(Math.round(v))} />)}</>
+
 // Blok kuning di Excel: acuan standar, GPF, HPP bahan, dan estimasi pengerjaan
-export function AcuanBlocks({ acuan, biji, hasil, jumlahOrder }: { acuan: Acuan; biji: HargaBiji; hasil: Hasil; jumlahOrder: number }) {
+export function AcuanBlocks({ acuan, biji, hasil, ukuran }: { acuan: Acuan; biji: HargaBiji; hasil: Hasil; ukuran: { lebar: number; tebal: number; jumlah_order: number } }) {
   const { standar, order } = hasil
   const tinta = acuan.tinta_persen ? `HPP tinta solvent ${formatNumber(acuan.tinta_persen)}%` : ''
   const kg = (v: number) => `${formatNumber(v)} kg`
@@ -39,22 +41,23 @@ export function AcuanBlocks({ acuan, biji, hasil, jumlahOrder }: { acuan: Acuan;
           <Baris label="1 jam" value={`${formatNumber(standar.meterPerJam)} meter`} />
           <Baris label="Berat / jam" value={kg(standar.beratPerJam)} />
           <Baris label="Berat / 24 jam" value={kg(standar.beratPerHari)} />
-          <Baris label="GPF polos" value={formatRupiah(acuan.gpf_polos)} />
-          <Baris label="GPF per warna" value={formatRupiah(acuan.per_warna)} />
+          <Baris label="Per warna" value={formatRupiah(acuan.per_warna)} />
           {tinta && <Baris label={tinta} value={formatRupiah(Math.round(standar.tinta))} />}
+          <BarisGpf gpf={standar.gpf} />
         </dl>
       </section>
       <section>
         <h3>Order ini</h3>
         <p>Kecepatan blow mengikuti acuan.</p>
         <dl>
+          <Baris label="Lebar × tebal" value={`${formatNumber(ukuran.lebar)} cm × ${formatNumber(ukuran.tebal, 4)} mm`} />
           <Baris label="Kec blow" value={`${formatNumber(acuan.kec_blow)} cm/det`} />
+          <Baris label="1 jam" value={`${formatNumber(order.meterPerJam)} meter`} />
           <Baris label="Berat / jam" value={kg(order.beratPerJam)} />
           <Baris label="Berat / 24 jam" value={kg(order.beratPerHari)} />
-          <Baris label="GPF polos" value={formatRupiah(Math.round(order.gpf[0]))} />
-          <Baris label="GPF per warna" value={formatRupiah(Math.round(order.perWarna))} />
+          <Baris label="Per warna" value={formatRupiah(Math.round(order.perWarna))} />
           {tinta && <Baris label={tinta} value={formatRupiah(Math.round(order.tinta))} />}
-          {tinta && <Baris label="Tambahan GPF / warna" value={formatRupiah(Math.round(order.perWarna - order.tinta))} />}
+          <BarisGpf gpf={order.gpf} />
         </dl>
       </section>
       <section>
@@ -70,7 +73,7 @@ export function AcuanBlocks({ acuan, biji, hasil, jumlahOrder }: { acuan: Acuan;
         <h3>Estimasi pengerjaan</h3>
         <p>Dihitung dari mulai proses produksi.</p>
         <dl>
-          <Baris label="Jml order" value={kg(jumlahOrder)} />
+          <Baris label="Jml order" value={kg(ukuran.jumlah_order)} />
           <Baris label="Jml shift" value={formatNumber(hasil.shift)} />
           <Baris label="Jml hari" value={`${formatNumber(hasil.hari)} hari kerja`} />
         </dl>
@@ -110,7 +113,7 @@ const ANGKA = [
 type AngkaKey = (typeof ANGKA)[number][0]
 
 // Ubah acuan (blok kuning): hanya Super Admin
-export function AcuanForm({ kode, data, onClose, onSaved }: { kode: Kalkulator; data: SimData; onClose: () => void; onSaved: () => void }) {
+export function AcuanForm({ kode, data, onClose, onSaved }: { kode: Bahan; data: SimData; onClose: () => void; onSaved: () => void }) {
   const acuan = data.acuan[kode]
   const [judul, setJudul] = useState(acuan.judul)
   const [namaOrder, setNamaOrder] = useState(acuan.nama_order)
@@ -131,7 +134,7 @@ export function AcuanForm({ kode, data, onClose, onSaved }: { kode: Kalkulator; 
     }
   }
   return (
-    <Modal wide title={`Ubah acuan ${NAMA_KALKULATOR[kode]}`} subtitle="Berlaku untuk semua simulasi baru. Simulasi yang sudah disimpan tidak berubah." onClose={onClose}
+    <Modal wide title={`Ubah acuan ${kode.toUpperCase()}`} subtitle="Berlaku untuk semua simulasi baru. Simulasi yang sudah disimpan tidak berubah." onClose={onClose}
       footer={<><button type="button" className="pap-btn" onClick={onClose}>Batal</button><button form="acuan-form" className="pap-primary-button" disabled={busy}><Save /> {busy ? 'Menyimpan...' : 'Simpan'}</button></>}>
       <form id="acuan-form" onSubmit={save}>
         {error && <Notice onClose={() => setError('')}>{error}</Notice>}

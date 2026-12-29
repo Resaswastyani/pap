@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity'
 import { fail, handle, int, readJson, requireUser } from '@/lib/api'
 import { softDelete } from '@/lib/recycle-bin'
-import { loadResinPrice, readResinInput, requireResinPrices, resinChanges, saveResinPrice } from '@/lib/resin-prices'
+import { loadResinPrice, readResinInput, requireResinWriter, resinChanges, saveResinPrice } from '@/lib/resin-prices'
 
 type Ctx = { params: Promise<{ id: string }> }
 async function open(ctx: Ctx) {
   const user = await requireUser()
-  requireResinPrices(user)
+  requireResinWriter(user)
   return { user, old: await loadResinPrice(int((await ctx.params).id) ?? fail(404, 'Info harga tidak ditemukan.')) }
 }
 

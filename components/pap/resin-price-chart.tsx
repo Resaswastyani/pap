@@ -1,13 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { formatNumber, formatRupiah } from './accurate'
 import { dayNumber } from './charts'
+import { PriceDelta } from './resin-price-parts'
 import { formatDate } from './ui'
 
 export type PricePoint = { tanggal: string; harga: number }
-export type PriceSeries = { supplier: string; points: PricePoint[] }
-const TONES = ['var(--viz-s1)', 'var(--viz-s2)', 'var(--viz-s3)', 'var(--viz-s4)', 'var(--viz-brand)']
+// tone: s1..s4 (warna --viz-*), sama dengan swatch legendanya
+export type PriceSeries = { key: string; label: string; tone: string; points: PricePoint[] }
+// Titik harga sebelum pencatatan pertama (tanggalnya tidak diketahui), dari selisih yang ikut dicatat
+export const SEBELUMNYA = 'sebelumnya'
+const color = (s: PriceSeries) => `var(--viz-${s.tone})`
+const dateLabel = (d: string) => (d === SEBELUMNYA ? 'Sebelumnya' : formatDate(d))
 const HEIGHT = 240
 const PAD = { left: 54, right: 16, top: 14, bottom: 30 }
 
@@ -21,11 +26,12 @@ function priceTicks(values: number[]) {
   return ticks.length > 1 ? ticks : [ticks[0], ticks[0] + step]
 }
 
-// Grafik garis harga per supplier; jarak titik mengikuti tanggal sebenarnya
+// Grafik garis harga (panah di ujung = arah terakhir); jarak titik mengikuti tanggal sebenarnya
 export function ResinPriceChart({ series, label }: { series: PriceSeries[]; label: string }) {
   const host = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(600)
   const [active, setActive] = useState<string | null>(null)
+  const uid = useId()
   useEffect(() => {
     if (!host.current) return
     const observer = new ResizeObserver(([entry]) => setWidth(Math.max(260, Math.round(entry.contentRect.width))))
@@ -33,13 +39,19 @@ export function ResinPriceChart({ series, label }: { series: PriceSeries[]; labe
     return () => observer.disconnect()
   }, [])
 
-  const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.tanggal)))].sort()
+  const all = new Set(series.flatMap((s) => s.points.map((p) => p.tanggal)))
+  const real = [...all].filter((d) => d !== SEBELUMNYA).sort()
+  const dates = all.has(SEBELUMNYA) ? [SEBELUMNYA, ...real] : real
   const ticks = priceTicks(series.flatMap((s) => s.points.map((p) => p.harga)))
-  const first = dayNumber(dates[0])
-  const span = Math.max(1, dayNumber(dates[dates.length - 1]) - first)
+  const start = dayNumber(real[0])
+  const last = dayNumber(real[real.length - 1])
+  // "Sebelumnya" diletakkan sedikit sebelum tanggal pertama
+  const first = all.has(SEBELUMNYA) ? start - Math.max(1, (last - start) * 0.15) : start
+  const span = Math.max(1, last - first)
+  const day = (d: string) => (d === SEBELUMNYA ? first : dayNumber(d))
   const low = ticks[0]
   const high = ticks[ticks.length - 1]
-  const x = (d: string) => PAD.left + 8 + ((dayNumber(d) - first) / span) * (width - PAD.left - PAD.right - 16)
+  const x = (d: string) => PAD.left + 8 + ((day(d) - first) / span) * (width - PAD.left - PAD.right - 16)
   const y = (v: number) => PAD.top + (1 - (v - low) / (high - low)) * (HEIGHT - PAD.top - PAD.bottom)
   // Label tanggal dilewati bila terlalu rapat
   const labels = dates.reduce<string[]>((kept, d) => (!kept.length || x(d) - x(kept[kept.length - 1]) >= 74 ? [...kept, d] : kept), [])
@@ -50,30 +62,32 @@ export function ResinPriceChart({ series, label }: { series: PriceSeries[]; labe
 
   return (
     <div className="pap-rp-chart">
-      <ul className="pap-rp-legend">{series.map((s, i) => <li key={s.supplier}><i style={{ background: TONES[i % TONES.length] }} />{s.supplier}</li>)}</ul>
       <div className="pap-rp-plot" ref={host} onPointerMove={(e) => pick(e.clientX)} onPointerDown={(e) => pick(e.clientX)} onPointerLeave={() => setActive(null)}>
         <svg width={width} height={HEIGHT} role="img" aria-label={label}>
+          <defs>
+            {series.map((s) => <marker key={s.key} id={`${uid}${s.key}`} viewBox="0 0 10 10" refX="6" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10z" fill={color(s)} stroke="none" /></marker>)}
+          </defs>
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--viz-grid)" />
               <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end">{formatNumber(t)}</text>
             </g>
           ))}
-          {labels.map((d) => <text key={d} x={x(d)} y={HEIGHT - 8} textAnchor={d === dates[0] ? 'start' : x(d) > width - 50 ? 'end' : 'middle'}>{formatDate(d)}</text>)}
+          {labels.map((d) => <text key={d} x={x(d)} y={HEIGHT - 8} textAnchor={d === dates[0] ? 'start' : x(d) > width - 50 ? 'end' : 'middle'}>{dateLabel(d)}</text>)}
           {active && <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={HEIGHT - PAD.bottom} stroke="var(--viz-axis)" />}
-          {series.map((s, i) => (
-            <g key={s.supplier} stroke={TONES[i % TONES.length]}>
-              <polyline fill="none" strokeWidth={2} strokeLinejoin="round" points={s.points.map((p) => `${x(p.tanggal)},${y(p.harga)}`).join(' ')} />
-              {s.points.map((p) => (dates.length <= 20 || p.tanggal === active) && <circle key={p.tanggal} cx={x(p.tanggal)} cy={y(p.harga)} r={p.tanggal === active ? 5 : 3.5} fill={TONES[i % TONES.length]} strokeWidth={0} />)}
+          {series.map((s) => (
+            <g key={s.key} stroke={color(s)}>
+              <polyline fill="none" strokeWidth={3} strokeLinejoin="round" markerEnd={s.points.length > 1 ? `url(#${uid}${s.key})` : undefined} points={s.points.map((p) => `${x(p.tanggal)},${y(p.harga)}`).join(' ')} />
+              {s.points.map((p, i) => ((dates.length <= 20 && (i < s.points.length - 1 || !i)) || p.tanggal === active) && <circle key={p.tanggal} cx={x(p.tanggal)} cy={y(p.harga)} r={p.tanggal === active ? 5 : 3.5} fill={color(s)} strokeWidth={0} />)}
             </g>
           ))}
         </svg>
         {active && (
-          <div className="pap-rp-tip" style={{ left: Math.min(Math.max(x(active), 90), width - 90) }}>
-            <b>{formatDate(active)}</b>
-            {series.map((s, i) => {
-              const point = s.points.find((p) => p.tanggal === active)
-              return point && <span key={s.supplier}><i style={{ background: TONES[i % TONES.length] }} />{s.supplier}<strong>{formatRupiah(point.harga)}</strong></span>
+          <div className="pap-rp-tip" style={{ left: Math.min(Math.max(x(active), 115), width - 115) }}>
+            <b>{dateLabel(active)}</b>
+            {series.map((s) => {
+              const at = s.points.findIndex((p) => p.tanggal === active)
+              return at >= 0 && <span key={s.key}><i style={{ background: color(s) }} />{s.label}<strong>{formatRupiah(s.points[at].harga)}</strong>{at > 0 && <PriceDelta value={s.points[at].harga - s.points[at - 1].harga} />}</span>
             })}
           </div>
         )}

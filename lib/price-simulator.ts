@@ -4,7 +4,7 @@ import type { ActivityChange } from '@/lib/activity-types'
 import { fail, int, str } from '@/lib/api'
 import { db } from '@/lib/db'
 import { notify } from '@/lib/notifications'
-import { BAHAN, CETAK, formatIndeks, hitung, kalkulatorOf, type Acuan, type Bahan, type HargaBiji, type Isian, type Kalkulator, type SimStatus } from '@/lib/price-simulator-calc'
+import { BAHAN, CETAK, formatIndeks, hitung, type Acuan, type Bahan, type HargaBiji, type Isian, type SimStatus } from '@/lib/price-simulator-calc'
 import { pushToUsers } from '@/lib/push'
 import { readTarget } from '@/lib/requests'
 import type { UserProfile } from '@/lib/users'
@@ -19,7 +19,7 @@ export type Simulasi = Isian & {
   created_by: number | null; created_name: string | null; created_at: string; updated_at: string
 }
 export type SimData = {
-  items: Simulasi[]; acuan: Record<Kalkulator, Acuan>; biji: Record<Bahan, HargaBiji | null>; suppliers: string[]; approvers: string[]
+  items: Simulasi[]; acuan: Record<Bahan, Acuan>; biji: Record<Bahan, HargaBiji | null>; suppliers: string[]; approvers: string[]
   can: { create: boolean; update: boolean; delete: boolean; acuan: boolean; approve: boolean; semua: boolean }
 }
 
@@ -48,18 +48,18 @@ const toAcuan = (r: Row): Acuan => ({
 })
 async function loadAcuan() {
   const [rows] = await db.query<Row[]>('SELECT * FROM price_sim_settings')
-  const find = (kode: Kalkulator) => toAcuan(rows.find((r) => r.kode === kode) ?? fail(500, 'Acuan kalkulator belum ada.'))
-  return { hdpe: find('hdpe'), pp: find('pp') }
+  const find = (kode: Bahan) => toAcuan(rows.find((r) => r.kode === kode) ?? fail(500, 'Acuan kalkulator belum ada.'))
+  return { hd: find('hd'), pe: find('pe'), pp: find('pp') }
 }
 
 // Harga biji selalu harga terakhir supplier acuan di Info Harga Bahan Baku, jadi ikut berubah begitu PPIC memperbaruinya
-async function loadHargaBiji(acuan: Record<Kalkulator, Acuan>) {
+async function loadHargaBiji(acuan: Record<Bahan, Acuan>) {
   const [rows] = await db.query<Row[]>(
     `SELECT r.supplier, r.hd, r.pe, r.pp, DATE_FORMAT(u.tanggal, '%Y-%m-%d') AS tanggal
      FROM resin_price_rows r JOIN resin_price_updates u ON u.id = r.update_id ORDER BY u.tanggal DESC, r.urutan`,
   )
   const latest = (bahan: Bahan): HargaBiji | null => {
-    const supplier = acuan[kalkulatorOf(bahan)].supplier.toLowerCase()
+    const supplier = acuan[bahan].supplier.toLowerCase()
     const row = rows.find((r) => String(r.supplier).toLowerCase() === supplier && r[bahan] !== null)
     return row ? { harga: Number(row[bahan]), tanggal: String(row.tanggal), supplier: String(row.supplier) } : null
   }
@@ -121,9 +121,9 @@ export async function saveSimulasi(old: Simulasi | null, body: Record<string, un
   const isian = readIsian(body)
   const target = await readTarget({ prospect_id: body.prospect_id, customer_id: body.customer_id }, user)
   const semua = await loadAcuan()
-  const acuan = semua[kalkulatorOf(bahan)]
+  const acuan = semua[bahan]
   const biji = (await loadHargaBiji(semua)).biji[bahan] ?? fail(400, `Harga biji ${bahan.toUpperCase()} dari ${acuan.supplier} belum ada di Info Harga Bahan Baku.`)
-  const hasil = hitung(acuan, biji.harga, isian, kalkulatorOf(bahan))
+  const hasil = hitung(acuan, biji.harga, isian, bahan)
   const status: SimStatus = hasil.perluPersetujuan ? 'menunggu' : 'aman'
   const [[nama]] = await db.query<Row[]>('SELECT COALESCE((SELECT nama_usaha FROM prospects WHERE id = ?), (SELECT name FROM customers WHERE id = ?)) AS nama', [target.prospectId, target.customerId])
   const values = [
@@ -171,9 +171,9 @@ const LABEL: Record<keyof Acuan, string> = {
   judul: 'Judul acuan', nama_order: 'Nama order', supplier: 'Supplier acuan', lebar: 'Lebar acuan', tebal: 'Tebal acuan', kec_blow: 'Kec blow',
   per_warna: 'Per warna', tinta_persen: 'HPP tinta solvent (%)', gpf_polos: 'GPF polos', waste_persen: 'Waste & BS (%)', jumlah_order: 'Jml order awal (kg)',
 }
-export async function saveAcuan(body: Record<string, unknown>, user: UserProfile): Promise<{ kode: Kalkulator; changes: ActivityChange[] }> {
+export async function saveAcuan(body: Record<string, unknown>, user: UserProfile): Promise<{ kode: Bahan; changes: ActivityChange[] }> {
   if (!user.role.isSuperAdmin) fail(403, 'Acuan kalkulator hanya bisa diubah Super Admin.')
-  const kode: Kalkulator = body.kode === 'pp' ? 'pp' : body.kode === 'hdpe' ? 'hdpe' : fail(400, 'Kalkulator tidak valid.')
+  const kode = BAHAN.find((b) => b === body.kode) ?? fail(400, 'Jenis bahan tidak valid.')
   const acuan = await loadAcuan()
   const old = acuan[kode]
   const { suppliers } = await loadHargaBiji(acuan)

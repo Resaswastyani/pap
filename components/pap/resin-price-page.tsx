@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Resin, ResinUpdate } from '@/lib/resin-prices'
 import { formatRupiah } from './accurate'
-import { ResinPriceChart, type PriceSeries } from './resin-price-chart'
+import { ResinPriceChart, SEBELUMNYA, type PriceSeries } from './resin-price-chart'
 import { ResinPriceForm } from './resin-price-form'
 import { PriceDelta, RESINS } from './resin-price-parts'
 import { api, confirmDialog, formatDate, Notice, Pager, usePaged } from './ui'
@@ -44,26 +44,44 @@ function LatestCard({ resin, items }: { resin: Resin; items: ResinUpdate[] }) {
   )
 }
 
+// Grafik naik turun per jenis plastik untuk satu supplier; klik jenis di legenda untuk menampilkan jenis itu saja
+const TONES: Record<Resin, string> = { hd: 's1', pp: 's2', pe: 's3' }
 function TrendCard({ items, suppliers }: { items: ResinUpdate[]; suppliers: string[] }) {
-  const [resin, setResin] = useState<Resin>('hd')
-  const series = useMemo<PriceSeries[]>(() => suppliers.map((supplier) => ({
-    supplier,
-    points: items.flatMap((u) => {
-      const harga = u.rows.find((r) => r.supplier.toLowerCase() === supplier.toLowerCase())?.harga[resin]
-      return harga ? [{ tanggal: u.tanggal, harga }] : []
-    }).reverse(),
-  })), [items, suppliers, resin])
-  const dates = new Set(series.flatMap((s) => s.points.map((p) => p.tanggal))).size
+  const [resin, setResin] = useState<Resin | null>(null)
+  const [picked, setPicked] = useState('')
+  // Awalnya Pancabudi, acuan harga biji di Simulator Harga Jual
+  const supplier = suppliers.find((s) => s === picked) ?? suppliers.find((s) => /pancabudi/i.test(s)) ?? suppliers[0]
+  const series = useMemo<PriceSeries[]>(() => {
+    const history = items.flatMap((u) => u.rows.filter((r) => r.supplier.toLowerCase() === supplier.toLowerCase()).map((r) => ({ ...r, tanggal: u.tanggal }))).reverse()
+    const firstDate = history[0]?.tanggal
+    return RESINS.map((key) => {
+      const points = history.flatMap((r) => (r.harga[key] ? [{ tanggal: r.tanggal, harga: r.harga[key] }] : []))
+      const first = history.find((r) => r.harga[key])
+      // Selisih pada catatan pertama = harga sebelum mulai dicatat di SIMPAP
+      if (first && first.tanggal === firstDate && first.selisih[key] !== null) points.unshift({ tanggal: SEBELUMNYA, harga: first.harga[key]! - first.selisih[key] })
+      return { key, label: key.toUpperCase(), tone: TONES[key], points }
+    })
+  }, [items, supplier])
+  const shown = series.filter((s) => s.points.length && (!resin || s.key === resin))
+  const title = `Grafik naik turun harga ${resin ? resin.toUpperCase() : 'per jenis plastik'}`
   return (
     <section className="pap-table-card">
       <div className="pap-card-head">
-        <div><h2>Pergerakan harga {resin.toUpperCase()}</h2><p>Rupiah per kg, belum PPN</p></div>
-        <div className="pap-segmented">
-          {RESINS.map((r) => <button key={r} type="button" aria-pressed={resin === r} className={resin === r ? 'active' : ''} onClick={() => setResin(r)}>{r.toUpperCase()}</button>)}
-        </div>
+        <div><h2>{title}</h2><p>Penawaran {supplier}, rupiah per kg, belum PPN</p></div>
+        <select className="pap-select" value={supplier} onChange={(e) => setPicked(e.target.value)} aria-label="Supplier di grafik">
+          {suppliers.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
       </div>
-      {dates > 1 ? <ResinPriceChart series={series.filter((s) => s.points.length)} label={`Pergerakan harga ${resin.toUpperCase()} per supplier`} />
-        : <div className="pap-empty">Grafik muncul setelah ada harga {resin.toUpperCase()} dari minimal dua tanggal.</div>}
+      {shown.some((s) => s.points.length > 1) ? <ResinPriceChart series={shown} label={`${title}, ${supplier}`} />
+        : <div className="pap-empty">Grafik muncul setelah ada harga {resin?.toUpperCase()} {supplier} dari minimal dua tanggal.</div>}
+      <div className="pap-viz-legend pap-rp-legend" role="group" aria-label="Pilih jenis plastik">
+        {series.map((s) => (
+          <button key={s.key} type="button" aria-pressed={resin === s.key} className={resin === s.key ? 'active' : resin ? 'dim' : ''} onClick={() => setResin(resin === s.key ? null : s.key as Resin)}>
+            <i className={`swatch ${s.tone}`} />{s.label}
+          </button>
+        ))}
+        {resin ? <button type="button" className="pap-legend-reset" onClick={() => setResin(null)}>Semua jenis</button> : <span>Klik jenis untuk menampilkan jenis itu saja</span>}
+      </div>
     </section>
   )
 }
