@@ -14,7 +14,7 @@ import type { ThemeMode } from './settings-page'
 import { clientHintHeaders } from './client-hints'
 import { GlobalSearch } from './global-search'
 import { ThemeMenu } from './theme-picker'
-import { ChristmasTree, useIdlePicture } from './christmas'
+import { ChristmasTree } from './christmas'
 import { GreetingPopup } from './greeting-popup'
 import { Bot, ListTodo, Calculator, Ruler, MessageSquareWarning, ArchiveRestore, LifeBuoy, ArrowLeft, ShoppingBag, Radar, CalendarOff, ShieldPlus, Stamp, Boxes, Weight, CalendarRange, ReceiptText, PieChart, Landmark, HandCoins, FileSpreadsheet as FileSheetIcon, ChartNoAxesCombined, Percent, Package, CalendarDays, ChevronDown, ChevronRight, ClipboardList, Factory, LayoutDashboard, Menu, PackageCheck, Search, Settings, Users, X, LogOut, CheckCircle2, Clock3, UserRound, FileText, Wrench, Handshake, UserCheck, ListChecks, UserCog, ShieldCheck, Eye, EyeOff, Target, MapPinned, FlaskConical, Palette, Database, Repeat, Gauge, Megaphone, CalendarClock, ClipboardCheck, CalendarCheck, Cog, ShoppingCart, MonitorPlay, Building2, Truck, Tags, Wallet, GraduationCap } from 'lucide-react'
 
@@ -220,7 +220,6 @@ const syncTabSession = () => (isLoggedOut() ? Promise.resolve() : fetch('/api/au
 
 export function AppShell() {
   const [user, setUser] = useState<User | null>(null)
-  useIdlePicture(user?.id)
   const userRef = useRef<User | null>(null)
   userRef.current = user
   const [sessionError, setSessionError] = useState('')

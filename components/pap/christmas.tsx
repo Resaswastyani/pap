@@ -19,17 +19,6 @@ export function useXmas() {
   return on
 }
 
-// Akun yang memakai gambar sendiri sebagai pengganti gunung salju (id user: Sri Yunani)
-const IDLE_PICTURES: Record<number, string> = { 38: '/layar-diam-natal-2026.jpg' }
-// Dipanggil AppShell: salju dipasang di luar shell, jadi akun yang sedang masuk dititipkan lewat atribut <html>
-export function useIdlePicture(userId?: number) {
-  useEffect(() => {
-    const picture = userId ? IDLE_PICTURES[userId] : undefined
-    if (picture) document.documentElement.dataset.papIdle = picture
-    return () => { delete document.documentElement.dataset.papIdle }
-  }, [userId])
-}
-
 // Posisi, ukuran, dan kecepatan tetap (tanpa acak); 12 butir pertama saja yang tampil di HP
 const FLAKES = Array.from({ length: 26 }, (_, i) => ({
   left: `${(i * 37 + 5) % 100}%`, size: 9 + ((i * 7) % 10), duration: `${13 + ((i * 5) % 11)}s`, delay: `${-((i * 3.7) % 22)}s`, drift: `${((i * 29) % 90) - 45}px`,
@@ -83,7 +72,6 @@ const IDLE_MS = 15_000, TALL_MS = 45_000, FULL_MS = 215_000
 function SnowPile() {
   const [stage, setStage] = useState(0)
   const [melting, setMelting] = useState(false)
-  const [picture, setPicture] = useState('')
   useEffect(() => {
     let current = 0
     let melt = false
@@ -93,7 +81,7 @@ function SnowPile() {
     const wait = () => {
       timers.forEach(clearTimeout)
       timers = []
-      later(IDLE_MS, () => { setPicture(document.documentElement.dataset.papIdle ?? ''); to(1) })
+      later(IDLE_MS, () => to(1))
       later(IDLE_MS + TALL_MS, () => to(2))
       later(IDLE_MS + FULL_MS, () => to(3))
     }
@@ -114,12 +102,6 @@ function SnowPile() {
     return () => { timers.forEach(clearTimeout); events.forEach((name) => window.removeEventListener(name, active, true)) }
   }, [])
   if (!stage) return null
-  // Gambar: disiapkan di tahap 1 (belum terlihat), lalu muncul menutup layar di tahap 2 (1 menit tanpa aktivitas)
-  if (picture) return (
-    <div className={`pap-snow-pile pap-idle-picture${stage >= 2 ? ' tall full' : ''}${melting ? ' melting' : ''}`}>
-      <img src={picture} alt="" />
-    </div>
-  )
   return (
     <div className={`pap-snow-pile${stage >= 2 ? ' tall' : ''}${stage >= 3 ? ' full' : ''}${melting ? ' melting' : ''}`}>
       <div>
