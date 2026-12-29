@@ -85,6 +85,9 @@ const idText = (value: unknown, max = 60) => {
 }
 const text = (value: unknown, max: number) => clean(value).slice(0, max) || null
 
+// Jabatan yang sudah berganti nama (instruksi Direksi 29 Des 2026); nama lama dari spreadsheet / form ikut diubah
+export const namaJabatan = (v: string | null) => (v && /^operator\s+produksi$/i.test(v.trim()) ? 'Bagian Produksi' : v)
+
 // ---------- Data Karyawan ----------
 export type EmployeeRow = {
   nip: string; nama: string; nama_depan: string | null; nama_belakang: string | null; nama_key: string; email: string | null; handphone: string | null; jenis_kelamin: string | null; tempat_lahir: string | null
@@ -125,7 +128,7 @@ export function parseEmployeeTabs(tabs: SheetTab[]) {
         nip, nama, nama_depan: depan || null, nama_belakang: belakang || null, nama_key: nameKey(nama), email: text(at(row, c.email), 255), handphone: idText(at(row, c.hp), 40), jenis_kelamin: text(at(row, c.jk), 20),
         tempat_lahir: text(at(row, c.tempat), 100), tgl_lahir: parseDate(at(row, c.lahir)), agama: text(at(row, c.agama), 30), status_menikah: text(at(row, c.menikah), 30),
         pendidikan: pendidikan.slice(0, 150) || null, tgl_masuk: parseDate(at(row, c.masuk)) ?? parseDate(at(row, c.bergabung)), departemen: text(at(row, c.dept), 100),
-        divisi: text(at(row, c.divisi), 100), jabatan: text(at(row, c.jabatan), 100), level_posisi: text(at(row, c.level), 60), status_karyawan: text(at(row, c.status), 40),
+        divisi: text(at(row, c.divisi), 100), jabatan: namaJabatan(text(at(row, c.jabatan), 100)), level_posisi: text(at(row, c.level), 60), status_karyawan: text(at(row, c.status), 40),
         tgl_akhir_percobaan: parseDate(at(row, c.percobaan)), tgl_berhenti: parseDate(at(row, c.berhenti)), nip_atasan: idText(at(row, c.nipAtasan), 30),
         nama_atasan: text(at(row, c.namaAtasan), 150), masa_kerja: text(at(row, c.masaKerja), 80), hari_kerja: text(at(row, c.hariKerja), 80), id_finger: idText(at(row, c.finger), 40),
         no_id: idText(at(row, c.noId), 40), alamat_id: text(at(row, c.alamatId), 1000), alamat_tinggal: text(at(row, c.alamat), 1000), no_bpjs_tk: idText(at(row, c.bpjsTk), 40),

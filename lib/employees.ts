@@ -4,7 +4,7 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import { fail, str } from '@/lib/api'
 import { db } from '@/lib/db'
-import { nameKey } from '@/lib/hrd'
+import { namaJabatan, nameKey } from '@/lib/hrd'
 import type { UserProfile } from '@/lib/users'
 
 type Row = RowDataPacket & Record<string, unknown>
@@ -76,7 +76,7 @@ export async function readEmployeeInput(body: Record<string, unknown>): Promise<
     jenis_kelamin: opt(body.jenis_kelamin, 20), status_menikah: opt(body.status_menikah, 30), agama: opt(body.agama, 30), nama_ibu: opt(body.nama_ibu, 150),
     jumlah_anak: anak, kontak_darurat: opt(body.kontak_darurat, 150), hp_darurat: opt(body.hp_darurat, 40), pendidikan, kode_pos: opt(body.kode_pos, 10),
     alamat_id: opt(body.alamat_id, 1000), alamat_tinggal: opt(body.alamat_tinggal, 1000),
-    tgl_masuk: tglMasuk, departemen: opt(body.departemen, 100), divisi: opt(body.divisi, 100), jabatan: opt(body.jabatan, 100), level_posisi: opt(body.level_posisi, 60),
+    tgl_masuk: tglMasuk, departemen: opt(body.departemen, 100), divisi: opt(body.divisi, 100), jabatan: namaJabatan(opt(body.jabatan, 100)), level_posisi: opt(body.level_posisi, 60),
     nip_atasan: nipAtasan, nama_atasan: namaAtasan, hari_kerja: opt(body.hari_kerja, 80), status_karyawan: status, tgl_akhir_kontrak: date(body.tgl_akhir_kontrak, 'Tanggal berakhir kontrak'),
     tgl_akhir_percobaan: date(body.tgl_akhir_percobaan, 'Akhir masa percobaan'), tgl_berhenti: tglBerhenti, masa_kerja: masaKerja(tglMasuk, tglBerhenti),
     no_bpjs_tk: opt(body.no_bpjs_tk, 40), no_bpjs_kes: opt(body.no_bpjs_kes, 40), npwp: opt(body.npwp, 40), status_pajak: opt(body.status_pajak, 30),

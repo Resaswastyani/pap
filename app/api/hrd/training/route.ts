@@ -44,8 +44,8 @@ export const GET = handle(async () => {
   const [divisi] = await db.query<Row[]>('SELECT DISTINCT divisi FROM employees WHERE divisi IS NOT NULL AND tgl_berhenti IS NULL ORDER BY divisi')
   return NextResponse.json({
     items: rows.map((r) => ({ ...r, dari_drive: !!r.dari_drive, wajib: !!r.wajib, aktif: !!r.aktif, video: Number(r.video), dokumen: Number(r.dokumen), peserta: Number(r.peserta), selesai: Number(r.selesai) })),
-    // Operator Produksi selalu tersedia sebagai sasaran (jabatan operator di divisi Produksi)
-    divisi: [...new Set([...divisi.map((d) => String(d.divisi)), 'Operator Produksi'])].sort((a, b) => a.localeCompare(b)),
+    // Bagian Produksi selalu tersedia sebagai sasaran (jabatan di divisi Produksi, dulu Operator Produksi)
+    divisi: [...new Set([...divisi.map((d) => String(d.divisi)), 'Bagian Produksi'])].sort((a, b) => a.localeCompare(b)),
     folderUrl: manage ? folderUrl : null,
     sync: await loadTrainingSync(),
     warning,

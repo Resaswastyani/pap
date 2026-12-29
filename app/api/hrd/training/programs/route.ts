@@ -23,7 +23,7 @@ export const GET = handle(async (request: Request) => {
     tahun, items,
     years: [...new Set([thisYear() + 1, thisYear(), tahun, ...years])].sort((a, b) => b - a),
     modules: modules.map((m) => ({ id: Number(m.id), judul: String(m.judul) })),
-    divisi: [...new Set([...divisi.map((d) => String(d.divisi)), 'Operator Produksi'])].sort((a, b) => a.localeCompare(b)),
+    divisi: [...new Set([...divisi.map((d) => String(d.divisi)), 'Bagian Produksi'])].sort((a, b) => a.localeCompare(b)),
     can: { manage: canManageTraining(user) },
   })
 })
