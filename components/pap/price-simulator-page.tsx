@@ -89,7 +89,7 @@ function Kalkulator({ data, draft, onDraft, onAcuan, onSaved }: { data: SimData;
           <>
             <AcuanBlocks acuan={acuan} biji={biji} hasil={hasil} ukuran={{ lebar, tebal, jumlah_order: jumlah }} />
             <HasilTable hasil={hasil} harga={draft.harga} onHarga={(i, v) => set({ harga: draft.harga.map((h, x) => (x === i ? v : h)) })} />
-            {hasil.perluPersetujuan && <Notice>Indeks profit di bawah 1. Harga ini harus disetujui Direksi atau Super Admin dulu ({data.approvers.join(' atau ') || 'belum ada penyetuju'}).</Notice>}
+            {hasil.perluPersetujuan && <Notice>Indeks profit di bawah 1. Harga ini harus disetujui Direksi dulu ({data.approvers.join(' atau ') || 'belum ada penyetuju'}).</Notice>}
           </>
         )}
         {boleh && (
