@@ -168,6 +168,14 @@ export function readProspectInput(body: Record<string, unknown>): ProspectInput 
   }
 }
 
+// Jenis prospek: 'baru' = customer baru dan produknya; 'lama' = produk / item baru dari customer lama (nama mengikuti data customer)
+export type ProspectJenis = 'baru' | 'lama'
+export async function readProspectJenis(body: Record<string, unknown>): Promise<{ jenis: ProspectJenis; customer: { id: number; name: string } | null }> {
+  if (body.jenis_prospek !== 'lama') return { jenis: 'baru', customer: null }
+  const [[c]] = await db.query<(RowDataPacket & { id: number; name: string })[]>('SELECT id, name FROM customers WHERE id = ?', [int(body.customer_id) ?? 0])
+  return { jenis: 'lama', customer: c ?? fail(400, 'Pilih customer lama dari daftar.') }
+}
+
 // User aktif yang boleh menerima prospek/visit (divisi marketing)
 export async function requireMarketingUser(value: unknown, label: string) {
   const id = int(value)
@@ -454,6 +462,11 @@ export async function prospectFilter(user: UserProfile, sp: URLSearchParams) {
   else if (sektor) {
     where.push('p.sektor = ?')
     params.push(sektor)
+  }
+  const jenis = sp.get('jenis')
+  if (jenis === 'baru' || jenis === 'lama') {
+    where.push('p.jenis_prospek = ?')
+    params.push(jenis)
   }
   const owner = sp.get('owner')
   if (owner === 'me') {

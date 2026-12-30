@@ -3,8 +3,9 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import type { ActivityChange } from '@/lib/activity-types'
 import { fail, int, str } from '@/lib/api'
 import { db } from '@/lib/db'
+import { prospectScope } from '@/lib/marketing'
 import { notify } from '@/lib/notifications'
-import { BAHAN, CETAK, formatIndeks, hitung, type Acuan, type Bahan, type HargaBiji, type Isian, type SimStatus } from '@/lib/price-simulator-calc'
+import { BAHAN, CETAK, denganPpn, formatIndeks, hitung, KHUSUS, type Acuan, type Bahan, type HargaBiji, type Isian, type Khusus, type SimStatus } from '@/lib/price-simulator-calc'
 import { pushToUsers } from '@/lib/push'
 import { readTarget } from '@/lib/requests'
 import type { UserProfile } from '@/lib/users'
@@ -14,7 +15,7 @@ export const SIM_PAGE = 'Simulator Kalkulator Harga Jual'
 type Row = RowDataPacket & Record<string, unknown>
 export type Simulasi = Isian & {
   id: number; nomor: string; bahan: Bahan; prospect_id: number | null; customer_id: number | null; nama_customer: string; nama_produk: string | null
-  acuan: Acuan; biji: HargaBiji; indeks_min: number; catatan: string | null; status: SimStatus; versi: number
+  acuan: Acuan; khusus: Khusus; biji: HargaBiji; indeks_min: number; catatan: string | null; status: SimStatus; versi: number
   approval_note: string | null; approved_name: string | null; approved_at: string | null
   created_by: number | null; created_name: string | null; created_at: string; updated_at: string
 }
@@ -40,7 +41,8 @@ async function approvers() {
   const [rows] = await db.query<Row[]>('SELECT u.id, u.name FROM price_sim_approvers a JOIN users u ON u.id = a.user_id WHERE u.is_active = 1 ORDER BY u.name')
   return rows.map((r) => ({ id: Number(r.id), name: String(r.name) }))
 }
-export const isApprover = async (user: UserProfile) => (await approvers()).some((a) => a.id === user.id)
+// Direksi yang ditunjuk, atau Super Admin
+export const isApprover = async (user: UserProfile) => user.role.isSuperAdmin || (await approvers()).some((a) => a.id === user.id)
 
 const toAcuan = (r: Row): Acuan => ({
   judul: String(r.judul), nama_order: String(r.nama_order), supplier: String(r.supplier), lebar: Number(r.lebar), tebal: Number(r.tebal), kec_blow: Number(r.kec_blow),
@@ -73,12 +75,12 @@ const SELECT = `SELECT s.*, COALESCE(p.nama_usaha, c.name, s.nama_customer) AS n
 const text = (v: unknown) => (v ? String(v) : null)
 const id = (v: unknown) => (v ? Number(v) : null)
 function toSimulasi(r: Row): Simulasi {
-  const { biji, ...acuan } = JSON.parse(String(r.acuan)) as Acuan & { biji: HargaBiji }
+  const { biji, khusus = {}, ...acuan } = JSON.parse(String(r.acuan)) as Acuan & { biji: HargaBiji; khusus?: Khusus }
   const jumlah = r.jumlah_order === null ? acuan.jumlah_order : Number(r.jumlah_order)
   return {
     id: Number(r.id), nomor: `SHJ-${String(r.id).padStart(4, '0')}`, bahan: r.bahan as Bahan, prospect_id: id(r.prospect_id), customer_id: id(r.customer_id),
     nama_customer: String(r.nama_customer), nama_produk: text(r.nama_produk), lebar: Number(r.lebar), tebal: Number(r.tebal), jumlah_order: jumlah, include_ppn: !!r.include_ppn, harga: JSON.parse(String(r.harga)) as (number | null)[],
-    acuan, biji, indeks_min: Number(r.indeks_min), catatan: text(r.catatan), status: r.status as SimStatus, versi: Number(r.versi),
+    acuan, khusus, biji, indeks_min: Number(r.indeks_min), catatan: text(r.catatan), status: r.status as SimStatus, versi: Number(r.versi),
     approval_note: text(r.approval_note), approved_name: text(r.approved_name), approved_at: text(r.approved_at),
     created_by: id(r.created_by), created_name: text(r.created_name), created_at: String(r.created_at), updated_at: String(r.updated_at),
   }
@@ -88,13 +90,29 @@ export async function loadSimulasi(value: unknown) {
   return row ? toSimulasi(row) : fail(404, 'Simulasi harga tidak ditemukan.')
 }
 
+// Nama customer di kalkulator: gabungan prospek dan customer. Prospek yang sudah terhubung ke customer cukup muncul sekali sebagai customer
+export type NamaCustomer = { sumber: 'prospek' | 'customer'; id: number; nama: string; info: string }
+export async function cariNamaCustomer(q: string, user: UserProfile): Promise<NamaCustomer[]> {
+  const scope = prospectScope(user)
+  const cari = `%${q}%`
+  const [[prospek], [customer]] = await Promise.all([
+    // aislop-ignore-next-line security/sql-injection -- scope.sql dari konstanta; semua nilai lewat parameter
+    db.query<Row[]>(`SELECT p.id, p.nama_usaha AS nama, p.kota FROM prospects p WHERE ${scope.sql} AND p.customer_id IS NULL AND p.status <> 'gagal' AND p.nama_usaha LIKE ? ORDER BY p.nama_usaha LIKE ? DESC, p.nama_usaha LIMIT 20`, [...scope.params, cari, `${q}%`]),
+    db.query<Row[]>('SELECT c.id, c.name AS nama, c.bill_city AS kota, c.customer_no FROM customers c WHERE c.suspended = 0 AND (c.name LIKE ? OR c.customer_no LIKE ?) ORDER BY c.name LIKE ? DESC, c.name LIMIT 30', [cari, cari, `${q}%`]),
+  ])
+  const daftar = (sumber: NamaCustomer['sumber'], label: string, rows: Row[]) =>
+    rows.map((r) => ({ sumber, id: Number(r.id), nama: String(r.nama), info: [label, r.customer_no, r.kota].filter(Boolean).join(' · ') }))
+  const awal = (n: NamaCustomer) => (n.nama.toLowerCase().startsWith(q.toLowerCase()) ? 0 : 1)
+  return [...daftar('prospek', 'Prospek', prospek), ...daftar('customer', 'Customer', customer)].sort((a, b) => awal(a) - awal(b) || a.nama.localeCompare(b.nama, 'id'))
+}
+
 export async function loadSimData(user: UserProfile): Promise<SimData> {
   const acuan = await loadAcuan()
   const [[rows], harga, direksi] = await Promise.all([db.query<Row[]>(`${SELECT} ORDER BY s.status = 'menunggu' DESC, s.updated_at DESC, s.id DESC`), loadHargaBiji(acuan), approvers()])
   const allow = (action: string) => isMarketing(user) && (user.role.isSuperAdmin || !user.denied.includes(`${MENU}:${action}`))
   return {
     items: rows.map(toSimulasi), acuan, ...harga, approvers: direksi.map((a) => a.name),
-    can: { create: allow('create'), update: allow('update'), delete: allow('delete'), acuan: user.role.isSuperAdmin, approve: direksi.some((a) => a.id === user.id), semua: user.role.isSuperAdmin },
+    can: { create: allow('create'), update: allow('update'), delete: allow('delete'), acuan: user.role.isSuperAdmin, approve: user.role.isSuperAdmin || direksi.some((a) => a.id === user.id), semua: user.role.isSuperAdmin },
   }
 }
 
@@ -106,12 +124,28 @@ const bulat = (value: unknown, label: string, min: number, max: number) => Math.
 
 function readIsian(body: Record<string, unknown>): Isian {
   const raw = Array.isArray(body.harga) ? body.harga : []
-  const harga = CETAK.map((cetak, i) => (raw[i] === null || raw[i] === undefined || raw[i] === '' ? null : bulat(raw[i], `Harga ${cetak}`, 1000, 10_000_000)))
+  const ketik = CETAK.map((cetak, i) => (raw[i] === null || raw[i] === undefined || raw[i] === '' ? null : bulat(raw[i], `Harga ${cetak}`, 1000, 10_000_000)))
+  // Halaman versi lama yang belum dimuat ulang masih bisa mengirim harga belum termasuk PPN
+  const harga = body.include_ppn === true ? ketik.map((h) => (h === null ? null : Math.round(denganPpn(h)))) : ketik
   if (harga.every((h) => h === null)) fail(400, 'Isi minimal satu harga ke customer.')
   return {
     lebar: Math.round(angka(body.lebar, 'Lebar (cm)', 1, 500) * 100) / 100, tebal: Math.round(angka(body.tebal, 'Tebal (mm)', 0.005, 1) * 1e4) / 1e4,
-    jumlah_order: bulat(body.jumlah_order, 'Jml order (kg)', 1, 100_000_000), include_ppn: body.include_ppn === true, harga,
+    jumlah_order: bulat(body.jumlah_order, 'Jml order (kg)', 1, 100_000_000), include_ppn: false, harga,
   }
+}
+
+// Acuan khusus satu simulasi hanya dari Super Admin. Bila marketing mengubah simulasinya sendiri, nilai dari Super Admin tetap dipakai
+// selama jenis bahannya sama.
+function readKhusus(old: Simulasi | null, bahan: Bahan, awal: Acuan, value: unknown, user: UserProfile): Khusus {
+  if (!user.role.isSuperAdmin) return old?.bahan === bahan ? old.khusus : {}
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const khusus: Khusus = {}
+  for (const { key, label, min, max, rupiah } of KHUSUS) {
+    if (raw[key] === undefined || raw[key] === null) continue
+    const n = rupiah ? bulat(raw[key], label, min, max) : Math.round(angka(raw[key], label, min, max) * 100) / 100
+    if (n !== awal[key]) khusus[key] = n
+  }
+  return khusus
 }
 
 // Dihitung ulang di server dengan acuan & harga biji terbaru. Setiap simpan menilai ulang: indeks < 1 selalu kembali menunggu Direksi.
@@ -121,14 +155,15 @@ export async function saveSimulasi(old: Simulasi | null, body: Record<string, un
   const isian = readIsian(body)
   const target = await readTarget({ prospect_id: body.prospect_id, customer_id: body.customer_id }, user)
   const semua = await loadAcuan()
-  const acuan = semua[bahan]
+  const khusus = readKhusus(old, bahan, semua[bahan], body.khusus, user)
+  const acuan = { ...semua[bahan], ...khusus }
   const biji = (await loadHargaBiji(semua)).biji[bahan] ?? fail(400, `Harga biji ${bahan.toUpperCase()} dari ${acuan.supplier} belum ada di Info Harga Bahan Baku.`)
   const hasil = hitung(acuan, biji.harga, isian, bahan)
   const status: SimStatus = hasil.perluPersetujuan ? 'menunggu' : 'aman'
   const [[nama]] = await db.query<Row[]>('SELECT COALESCE((SELECT nama_usaha FROM prospects WHERE id = ?), (SELECT name FROM customers WHERE id = ?)) AS nama', [target.prospectId, target.customerId])
   const values = [
     bahan, target.prospectId, target.customerId, String(nama.nama).slice(0, 200), produk, isian.lebar, isian.tebal, isian.jumlah_order, isian.include_ppn ? 1 : 0,
-    JSON.stringify(isian.harga), JSON.stringify({ ...acuan, biji }), Math.min(hasil.indeksMin!, 99999), str(body.catatan, 500) || null, status,
+    JSON.stringify(isian.harga), JSON.stringify({ ...acuan, biji, khusus }), Math.min(hasil.indeksMin!, 99999), str(body.catatan, 500) || null, status,
   ]
   let simId = old?.id
   if (old) {
@@ -163,7 +198,7 @@ export async function putuskan(sim: Simulasi, setuju: boolean, catatan: string |
   )
   if (!res.affectedRows) fail(409, 'Simulasi ini sudah diputuskan atau baru saja diubah. Muat ulang lalu periksa lagi.')
   if (sim.created_by && sim.created_by !== user.id) {
-    await kirim([sim.created_by], { ...sim, status }, `Harga jual ${sim.nama_customer} ${setuju ? 'disetujui' : 'ditolak'} Direksi`, [`oleh ${user.name}`, catatan].filter(Boolean).join(' · '))
+    await kirim([sim.created_by], { ...sim, status }, `Harga jual ${sim.nama_customer} ${setuju ? 'disetujui' : 'ditolak'}`, [`oleh ${user.name}`, catatan].filter(Boolean).join(' · '))
   }
 }
 

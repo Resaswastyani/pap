@@ -6,7 +6,7 @@ import { fail, handle, int, readJson, requireUser, str } from '@/lib/api'
 import { withNoteAttachments } from '@/lib/attachments'
 import { db } from '@/lib/db'
 import {
-  canActProspect, canEditProspect, canFollowUpProspect, loadProspect, loadProspectProducts, readProspectProducts, saveProspectProducts, logActivity, parseDateTime, PROSPECT_STATUS, readProspectInput, requireMarketing,
+  canActProspect, canEditProspect, canFollowUpProspect, loadProspect, loadProspectProducts, readProspectProducts, saveProspectProducts, logActivity, parseDateTime, PROSPECT_STATUS, readProspectInput, readProspectJenis, requireMarketing,
   readSalesIds, requireMarketingUser, saveProspectSales, serializeVisit, VISIT_SELECT, type ProspectStatus,
 } from '@/lib/marketing'
 import { notify } from '@/lib/notifications'
@@ -45,7 +45,17 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
   const toNotify: { userId: number; title: string; type: 'prospek_baru' }[] = []
 
   if (body.nama_usaha !== undefined) {
-    const input = readProspectInput(body)
+    // jenis_prospek hanya dikirim dari form; berpindah dari 'lama' ke 'baru' melepas customer-nya
+    const pilihan = body.jenis_prospek === undefined ? null : await readProspectJenis(body)
+    if (pilihan) {
+      sets.push('jenis_prospek = ?')
+      values.push(pilihan.jenis)
+      if (pilihan.customer || prospect.jenis_prospek === 'lama') {
+        sets.push('customer_id = ?')
+        values.push(pilihan.customer?.id ?? null)
+      }
+    }
+    const input = readProspectInput(pilihan?.customer ? { ...body, nama_usaha: pilihan.customer.name } : body)
     const products = readProspectProducts(body)
     if (products) {
       input.kebutuhan = products.map((p) => p.label).join('; ').slice(0, 500) || null

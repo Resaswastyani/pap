@@ -4,6 +4,7 @@
 //   2. Prospek yang customer-nya sudah ORDER >= 2 kali (faktur penjualan) otomatis pindah ke Customer: status
 //      "Handover" (keluar dari daftar prospek aktif), dicatat di riwayat, dan sales diberi notifikasi.
 //      Baru 1 kali order -> status naik ke "Order pertama" (bila masih di tahap sebelumnya).
+//   Prospek "produk baru customer lama" tidak dipindahkan otomatis: customer-nya memang sudah sering order.
 import type { RowDataPacket } from 'mysql2'
 import { db } from '@/lib/db'
 import { logActivity, PIPELINE, type ProspectStatus } from '@/lib/marketing'
@@ -51,7 +52,7 @@ export async function promoteOrderedProspects() {
     `SELECT p.id, p.nama_usaha, p.status, p.customer_id, p.assigned_to, p.created_by, p.maintenance_to, c.name AS customer_name, c.customer_no,
        (SELECT COUNT(*) FROM accurate_sales_invoices i WHERE i.customer_accurate_id = c.accurate_id) AS orders
      FROM prospects p JOIN customers c ON c.id = p.customer_id
-     WHERE p.status NOT IN ('handover', 'gagal') AND c.accurate_id IS NOT NULL`,
+     WHERE p.status NOT IN ('handover', 'gagal') AND p.jenis_prospek = 'baru' AND c.accurate_id IS NOT NULL`,
   )
   let pindah = 0
   let orderPertama = 0

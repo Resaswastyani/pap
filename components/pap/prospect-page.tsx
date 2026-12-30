@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Download, FileText, FlaskConical, Package, Palette, CalendarClock, CalendarPlus, Columns3, Handshake, LayoutList, Link2, Mail, MapPin, Pencil, Phone, Plus, Search, Send, Trash2, Upload, UserPlus } from 'lucide-react'
+import { SECTOR_LABEL, type SectorKey } from '@/lib/sectors'
 import type { UserProfile } from '@/lib/users'
 import { CustomerSelect, type CustomerOption } from './product-page'
 import {
@@ -15,8 +16,14 @@ import { DesignLinkList, DesignThumb, type CustomerDesign, type DesignLink } fro
 import { AttachmentInput, AttachmentPanel, emptyAttachments, NoteFiles, pendingCount, uploadNoteAttachments, uploadPendingAttachments, type NoteAttachment, type PendingAttachments } from './attachments'
 import { api, askReason, Field, formatDate, Modal, Notice, Pager, RowActions, useQuickAction, confirmDialog, FreshBadge } from './ui'
 
+type ProspectJenis = 'baru' | 'lama'
+const JENIS_PROSPEK: Record<ProspectJenis, string> = { baru: 'Prospek customer baru', lama: 'Produk baru customer lama' }
+// Data customer lama yang ikut mengisi form prospek
+type CustomerLama = CustomerOption & { mobile_phone?: string | null; work_phone?: string | null; email?: string | null; bill_street?: string | null; sektor?: SectorKey }
+
 export type Prospect = {
   id: number
+  jenis_prospek?: ProspectJenis
   nama_usaha: string
   sektor: string | null
   kontak_nama: string | null
@@ -93,6 +100,7 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
   const [area, setArea] = useState('')
   const [owner] = useState('')
   const [followup, setFollowup] = useState('')
+  const [jenis, setJenis] = useState('')
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(50)
   const [form, setForm] = useState<Prospect | 'new' | null>(null)
@@ -112,8 +120,9 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
     if (area) p.set('area', area)
     if (owner) p.set('owner', owner)
     if (followup) p.set('followup', followup)
+    if (jenis) p.set('jenis', jenis)
     return p.toString()
-  }, [q, status, view, sumber, sektor, plastik, area, owner, followup])
+  }, [q, status, view, sumber, sektor, plastik, area, owner, followup, jenis])
   const [downloadOpen, setDownloadOpen] = useState(false)
 
   const load = useCallback(async () => {
@@ -129,6 +138,7 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
       if (area) params.set('area', area)
       if (owner) params.set('owner', owner)
       if (followup) params.set('followup', followup)
+      if (jenis) params.set('jenis', jenis)
       setData(await api<ListResponse>(`/api/prospects?${params}`))
       setError('')
     } catch (e) {
@@ -136,12 +146,12 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
     } finally {
       setLoading(false)
     }
-  }, [q, status, sumber, sektor, plastik, area, owner, followup, page, view, size])
+  }, [q, status, sumber, sektor, plastik, area, owner, followup, jenis, page, view, size])
   useEffect(() => {
     const timer = setTimeout(load, q ? 300 : 0)
     return () => clearTimeout(timer)
   }, [load, q])
-  useEffect(() => setPage(1), [q, status, sumber, sektor, plastik, area, owner, followup, view])
+  useEffect(() => setPage(1), [q, status, sumber, sektor, plastik, area, owner, followup, jenis, view])
 
   const flash = (text: string) => {
     setMessage(text)
@@ -223,6 +233,10 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
               {Object.entries(PROSPECT_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           )}
+          <select className="pap-select" value={jenis} onChange={(e) => setJenis(e.target.value)} aria-label="Filter jenis prospek">
+            <option value="">Semua jenis prospek</option>
+            {Object.entries(JENIS_PROSPEK).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
           <select className="pap-select" value={plastik} onChange={(e) => setPlastik(e.target.value)} aria-label="Filter jenis plastik">
             <option value="">Semua jenis plastik</option>
             {plastik && !(data?.plastics ?? []).some((x) => x.value === plastik) && <option value={plastik}>{plastik}</option>}
@@ -259,7 +273,7 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
               <tbody>
                 {(data?.items ?? []).map((p) => (
                   <tr key={p.id} className="pap-row-link" onClick={() => setDetailId(p.id)}>
-                    <td><div className="pap-cell-title">{p.nama_usaha}<FreshBadge item={p} /></div><div className="pap-cell-sub">{[p.sektor, p.kota, p.sumber].filter(Boolean).join(' · ') || '—'}</div></td>
+                    <td><div className="pap-cell-title">{p.nama_usaha}<FreshBadge item={p} /></div><div className="pap-cell-sub">{[p.jenis_prospek === 'lama' && JENIS_PROSPEK.lama, p.sektor, p.kota, p.sumber].filter(Boolean).join(' · ') || '—'}</div></td>
                     <td className="pap-prospect-wrap"><div>{p.kontak_nama ?? '—'}</div><div className="pap-cell-sub">{p.telepon ?? p.email ?? ''}</div></td>
                     <td><div className="pap-clamp">{p.kebutuhan ?? '—'}</div>{p.estimasi_order && <div className="pap-cell-sub">{p.estimasi_order}</div>}</td>
                     <td className="pap-prospect-wrap">{p.sales_names ?? p.assigned_name ?? <span className="pap-muted">Belum dibagi</span>}{p.maintenance_name && <div className="pap-cell-sub">Maint: {p.maintenance_name}</div>}</td>
@@ -270,7 +284,7 @@ export function ProspectPage({ user, focusId }: { user: UserProfile; focusId?: n
                 ))}
               </tbody>
             </table>
-            {!loading && !data?.items.length && <div className="pap-empty">{q || sumber || sektor || plastik || area || owner || followup || status !== 'aktif' ? 'Tidak ada prospek yang cocok dengan filter.' : `Belum ada prospek. ${isDigital ? 'Impor lead dari CSV atau tambah satu per satu.' : 'Klik "Tambah prospek" untuk mulai.'}`}</div>}
+            {!loading && !data?.items.length && <div className="pap-empty">{q || jenis || sumber || sektor || plastik || area || owner || followup || status !== 'aktif' ? 'Tidak ada prospek yang cocok dengan filter.' : `Belum ada prospek. ${isDigital ? 'Impor lead dari CSV atau tambah satu per satu.' : 'Klik "Tambah prospek" untuk mulai.'}`}</div>}
             {loading && !data && <div className="pap-empty">Memuat prospek...</div>}
           </div>
         ) : (
@@ -320,7 +334,7 @@ function Kanban({ items, onOpen }: { items: Prospect[]; onOpen: (id: number) => 
               {cards.map((p) => (
                 <button key={p.id} className={`pap-kanban-card ${followupState(p)}`} onClick={() => onOpen(p.id)}>
                   <strong>{p.nama_usaha}<FreshBadge item={p} /></strong>
-                  <small>{[p.kontak_nama, p.kota].filter(Boolean).join(' · ') || '—'}</small>
+                  <small>{[p.jenis_prospek === 'lama' && JENIS_PROSPEK.lama, p.kontak_nama, p.kota].filter(Boolean).join(' · ') || '—'}</small>
                   {p.kebutuhan && <span className="pap-clamp">{p.kebutuhan}</span>}
                   <em>{p.sales_names ?? p.assigned_name ?? 'Belum dibagi'}{p.next_followup_at ? ` · FU ${formatDate(p.next_followup_at)}` : ''}</em>
                 </button>
@@ -364,6 +378,13 @@ export function ProspectForm({ user, initial, users, canSupervise, onClose, onSa
     catatan: initial?.catatan ?? '',
     next_followup_at: initial ? toInputDateTime(initial.next_followup_at) : nowInput(1, 10),
   })
+  const [jenis, setJenis] = useState<ProspectJenis>(initial?.jenis_prospek ?? 'baru')
+  const [customer, setCustomer] = useState<CustomerLama | null>(initial?.jenis_prospek === 'lama' && initial.customer_id ? { id: initial.customer_id, name: initial.customer_name ?? initial.nama_usaha, customer_no: initial.customer_no, bill_city: initial.kota } : null)
+  // Data kontak mengikuti customer yang dipilih, tetap bisa diubah
+  function pilihCustomer(c: CustomerLama) {
+    setCustomer(c)
+    setValues((v) => ({ ...v, nama_usaha: c.name, sektor: c.sektor ? SECTOR_LABEL[c.sektor] : '', alamat: c.bill_street ?? '', kota: c.bill_city ?? '', telepon: c.mobile_phone || c.work_phone || '', email: c.email?.split(/[,;]/)[0].trim() ?? '', kontak_nama: '' }))
+  }
   const [products, setProducts] = useState<NeedItem[]>(() => (initial?.products?.length ? initial.products : splitNeeds(initial?.kebutuhan ?? '').map((label) => ({ product_id: null, label }))).map(withKey))
   const [duplicate, setDuplicate] = useState('')
   // Edit prospek: spek teknik dari analisa yang sudah ada (dicocokkan per nama produk)
@@ -383,11 +404,12 @@ export function ProspectForm({ user, initial, users, canSupervise, onClose, onSa
 
   async function submit(e: React.FormEvent, force = false) {
     e.preventDefault()
+    if (jenis === 'lama' && !products.some((p) => p.label.trim())) return setError('Isi minimal satu produk baru untuk customer ini.')
     setSaving(true)
     setError('')
     try {
       const list = products.filter((p) => p.label.trim()).map(({ _k, ...p }) => ({ ...p, label: p.label.trim() }))
-      const payload = { ...values, products: list.map((p) => ({ ...p, teknik: teknikForSave(p.teknik) })), sales_ids: canSupervise ? salesIds : undefined, force }
+      const payload = { ...values, jenis_prospek: jenis, customer_id: jenis === 'lama' ? customer?.id : undefined, products: list.map((p) => ({ ...p, teknik: teknikForSave(p.teknik) })), sales_ids: canSupervise ? salesIds : undefined, force }
       if (initial) {
         const res = await api<{ analisa?: { dibuat: number; diperbarui: number } | null }>(`/api/prospects/${initial.id}`, { method: 'PATCH', json: payload })
         const gagal = await uploadTeknikFiles(list, () => loadProspectTeknik(initial.id))
@@ -421,7 +443,13 @@ export function ProspectForm({ user, initial, users, canSupervise, onClose, onSa
         {duplicate && (
           <div className="full"><Notice onClose={() => setDuplicate('')}>{duplicate} <button type="button" className="pap-link-button" onClick={(e) => { setDuplicate(''); submit(e as unknown as React.FormEvent, true) }}>Tetap simpan</button></Notice></div>
         )}
-        <Field label="Nama Customer"><input className="pap-input" required maxLength={200} value={values.nama_usaha} onChange={set('nama_usaha')} placeholder="Contoh: PT. Star Global Interpack" /></Field>
+        <div className="pap-field full">
+          <span>Jenis prospek</span>
+          <div className="pap-segmented pap-prospect-jenis">
+            {(Object.keys(JENIS_PROSPEK) as ProspectJenis[]).map((j) => <button key={j} type="button" aria-pressed={jenis === j} className={jenis === j ? 'active' : ''} onClick={() => setJenis(j)}>{JENIS_PROSPEK[j]}</button>)}
+          </div>
+        </div>
+        {jenis === 'lama' ? <Field label="Customer lama" hint="Alamat dan nomor kontak terisi dari data customer."><CustomerSelect value={customer} onChange={pilihCustomer} /></Field> : <Field label="Nama Customer"><input className="pap-input" required maxLength={200} value={values.nama_usaha} onChange={set('nama_usaha')} placeholder="Contoh: PT. Star Global Interpack" /></Field>}
         <Field label="Bidang Usaha">
           <select className="pap-select" value={values.sektor} onChange={set('sektor')}>
             <option value="">Pilih bidang usaha…</option>
@@ -433,8 +461,8 @@ export function ProspectForm({ user, initial, users, canSupervise, onClose, onSa
         <Field label="Alamat dll" full><input className="pap-input" maxLength={500} value={values.alamat} onChange={set('alamat')} placeholder="Alamat lengkap atau kota" /></Field>
         <Field label="Nama Kontak PIC"><input className="pap-input" maxLength={150} value={values.kontak_nama} onChange={set('kontak_nama')} placeholder="Contoh: Ibu Surti - Purchasing" /></Field>
         <Field label="Nomor WhatsApp" hint="Format 08xx / 62xx, dipakai untuk tombol WhatsApp."><input className="pap-input" inputMode="tel" maxLength={40} value={values.telepon} onChange={set('telepon')} /></Field>
-        <Field label="Produk" full hint="Satu baris per produk: Jenis Product - Spec, Jenis Plastik, Qty Kebutuhan (Kg), Harga / satuan, Satuan Harga, GPF/sat. Bisa lebih dari satu produk. Tiap produk bisa diisi Analisa teknik (opsional) untuk diserahkan ke Dept Teknik.">
-          <ProductTable value={products} onChange={setProducts} />
+        <Field label={jenis === 'lama' ? 'Produk / item baru' : 'Produk'} full hint="Satu baris per produk: Jenis Product - Spec, Jenis Plastik, Qty Kebutuhan (Kg), Harga / satuan, Satuan Harga, GPF/sat. Bisa lebih dari satu produk. Tiap produk bisa diisi Analisa teknik (opsional) untuk diserahkan ke Dept Teknik.">
+          <ProductTable value={products} onChange={setProducts} customer={jenis === 'lama' ? customer : null} />
         </Field>
         <Field label="Payment"><input className="pap-input" list="pap-payment" maxLength={255} value={values.payment} onChange={set('payment')} placeholder="Contoh: TOP 30 Days, DP 50% Pelunasan COD" /></Field>
         {canSupervise ? (
@@ -476,7 +504,9 @@ const plastikOf = (p: ProductOption) => PLASTIK.find((j) => j === (p.jenis ?? ''
 const cycleLabel = (n: NeedItem) => (n.cycle_nilai ? `Tiap ${n.cycle_nilai} ${(n.cycle_satuan || 'Bulan').toLowerCase()}` : '')
 const fmtNum = (v: number | string | null | undefined) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 }))
 
-function ProductTable({ value, onChange }: { value: NeedItem[]; onChange: (value: NeedItem[]) => void }) {
+// customer diisi = pilihan produk hanya milik customer lama itu (item baru tetap bisa diketik bebas)
+function ProductTable({ value, onChange, customer }: { value: NeedItem[]; onChange: (value: NeedItem[]) => void; customer?: CustomerLama | null }) {
+  const customerId = customer?.id
   const [term, setTerm] = useState('')
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<ProductOption[]>([])
@@ -484,16 +514,16 @@ function ProductTable({ value, onChange }: { value: NeedItem[]; onChange: (value
   useEffect(() => {
     if (!open) return
     const timer = setTimeout(() => {
-      api<{ items: ProductOption[] }>(`/api/products?status=aktif&q=${encodeURIComponent(term)}`)
+      api<{ items: ProductOption[] }>(`/api/products?status=aktif&q=${encodeURIComponent(term)}${customerId ? `&customer=${customerId}` : ''}`)
         .then((res) => {
           // Produk sama dipesan banyak customer: tampilkan satu per nama
           const seen = new Set<string>()
-          setOptions(res.items.filter((p) => !seen.has(p.nama.toLowerCase()) && seen.add(p.nama.toLowerCase())).slice(0, 15))
+          setOptions(res.items.filter((p) => !seen.has(p.nama.toLowerCase()) && seen.add(p.nama.toLowerCase())).slice(0, customerId ? 50 : 15))
         })
         .catch(() => {})
     }, 250)
     return () => clearTimeout(timer)
-  }, [term, open])
+  }, [term, open, customerId])
 
   const add = (text: string, product?: ProductOption) => {
     const clean = text.trim().replace(/;/g, ',')
@@ -560,7 +590,7 @@ function ProductTable({ value, onChange }: { value: NeedItem[]; onChange: (value
           <input
             className="pap-input"
             value={term}
-            placeholder="atau cari di Data Produk, tekan Enter untuk menambah..."
+            placeholder={customer ? `atau pilih dari produk ${customer.name}...` : 'atau cari di Data Produk, tekan Enter untuk menambah...'}
             onFocus={() => setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 150)}
             onChange={(e) => setTerm(e.target.value)}
@@ -715,6 +745,7 @@ function ProspectDetail({ id, autoEdit = false, user, users, onClose, onEdit, on
         <div className="pap-detail-badges">
           <ProspectBadge value={item.status} />
           {followupState(item) === 'overdue' && <span className="pap-status danger">Follow-up terlambat</span>}
+          {item.jenis_prospek === 'lama' && <span className="pap-status neutral">{JENIS_PROSPEK.lama}</span>}
           {item.customer_name && <span className="pap-status success">Customer: {item.customer_name}{item.customer_no ? ` (${item.customer_no})` : ''}</span>}
         </div>
 
@@ -758,7 +789,7 @@ function ProspectDetail({ id, autoEdit = false, user, users, onClose, onEdit, on
           {canEdit && user.menus.includes('quotation') && <button className="pap-btn" onClick={() => setPanel('quotation')}><FileText /> Buat penawaran</button>}
           {canEdit && user.menus.includes('sample') && <button className="pap-btn" onClick={() => setPanel('sample')}><FlaskConical /> Request sample</button>}
           {canEdit && user.menus.includes('desain') && <button className="pap-btn" onClick={() => setPanel('desain')}><Palette /> Request desain</button>}
-          {canEdit && ['order_pertama', 'penawaran', 'handover', 'visit'].includes(item.status) && <button className="pap-btn" onClick={() => setPanel(panel === 'customer' ? '' : 'customer')}><Link2 /> {item.customer_id ? 'Ganti customer' : 'Jadikan customer'}</button>}
+          {canEdit && item.jenis_prospek !== 'lama' && ['order_pertama', 'penawaran', 'handover', 'visit'].includes(item.status) && <button className="pap-btn" onClick={() => setPanel(panel === 'customer' ? '' : 'customer')}><Link2 /> {item.customer_id ? 'Ganti customer' : 'Jadikan customer'}</button>}
           {canEdit && (item.status === 'order_pertama' || item.status === 'handover') && <button className="pap-btn" onClick={() => setPanel(panel === 'handover' ? '' : 'handover')}><Send /> Handover ke Maintenance</button>}
         </div>
 

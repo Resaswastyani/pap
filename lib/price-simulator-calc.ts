@@ -12,6 +12,16 @@ export type Acuan = {
 // Harga dari menu Info Harga Bahan Baku (Rp/kg, belum PPN)
 export type HargaBiji = { harga: number; tanggal: string; supplier: string }
 // harga: per jenis cetak (urutan CETAK), null = tidak diisi
+// Acuan yang boleh diubah Super Admin khusus untuk satu simulasi (acuan awal tidak berubah)
+export const KHUSUS = [
+  { key: 'kec_blow', label: 'Kec blow (cm/det)', min: 1, max: 1000, rupiah: false },
+  { key: 'tinta_persen', label: 'HPP tinta solvent (%)', min: 0, max: 100, rupiah: false },
+  { key: 'gpf_polos', label: 'GPF polos (Rp)', min: 0, max: 1_000_000, rupiah: true },
+  { key: 'per_warna', label: 'HPP tinta per warna (Rp)', min: 0, max: 1_000_000, rupiah: true },
+  { key: 'waste_persen', label: 'Waste & BS (%)', min: 0, max: 100, rupiah: false },
+] as const
+export type Khusus = Partial<Record<(typeof KHUSUS)[number]['key'], number>>
+// include_ppn hanya true di simulasi lama; sekarang harga selalu sudah termasuk PPN
 export type Isian = { lebar: number; tebal: number; jumlah_order: number; include_ppn: boolean; harga: (number | null)[] }
 
 const DENSITAS = 0.9
@@ -64,5 +74,5 @@ export type Hasil = ReturnType<typeof hitung>
 // Indeks 0,998 tidak boleh tampil "1,00"
 export const formatIndeks = (v: number) => (v < 1 ? Math.min(v, 0.99) : v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export const SIM_STATUS = { aman: 'Sesuai standar', menunggu: 'Menunggu Direksi', disetujui: 'Disetujui Direksi', ditolak: 'Ditolak Direksi' } as const
+export const SIM_STATUS = { aman: 'Sesuai standar', menunggu: 'Menunggu Direksi', disetujui: 'Disetujui', ditolak: 'Ditolak' } as const
 export type SimStatus = keyof typeof SIM_STATUS

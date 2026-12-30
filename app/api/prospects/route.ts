@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { syncProspectAnalyses } from '@/lib/tech-analysis'
 import { fail, handle, readJson, requireUser, pageParams } from '@/lib/api'
 import { db } from '@/lib/db'
-import { applyStatusFilter, areaOptions, canActProspect, plasticOptions, plasticTotals, isMarketing, logActivity, MARKETING_DIVISIONS, parseDateTime, PROSPECT_SELECT, PROSPECT_SOURCES, readSalesIds, saveProspectSales, withSales, prospectFilter, prospectScope, readProspectInput, readProspectProducts, saveProspectProducts, requireMarketing } from '@/lib/marketing'
+import { applyStatusFilter, areaOptions, canActProspect, plasticOptions, plasticTotals, isMarketing, logActivity, MARKETING_DIVISIONS, parseDateTime, PROSPECT_SELECT, PROSPECT_SOURCES, readSalesIds, saveProspectSales, withSales, prospectFilter, prospectScope, readProspectInput, readProspectJenis, readProspectProducts, saveProspectProducts, requireMarketing } from '@/lib/marketing'
 import { promoteIfStale } from '@/lib/prospect-promotion'
 import { notify } from '@/lib/notifications'
 import { pushToUsers } from '@/lib/push'
@@ -76,10 +76,12 @@ export const POST = handle(async (request: Request) => {
   const user = await requireUser()
   requireMarketing(user, 'prospek')
   const body = await readJson(request)
-  const input = readProspectInput(body)
+  const { jenis, customer } = await readProspectJenis(body)
+  const input = readProspectInput(customer ? { ...body, nama_usaha: customer.name } : body)
   const products = readProspectProducts(body)
   if (products) input.kebutuhan = products.map((p) => p.label).join('; ').slice(0, 500) || null
-  if (input.telepon && !body.force) {
+  // Customer lama boleh punya beberapa prospek produk dengan nomor yang sama
+  if (input.telepon && !body.force && jenis === 'baru') {
     const [dup] = await db.query<(RowDataPacket & { nama_usaha: string })[]>('SELECT nama_usaha FROM prospects WHERE telepon = ? LIMIT 1', [input.telepon])
     if (dup.length) fail(409, `Nomor ${input.telepon} sudah terdaftar sebagai prospek "${dup[0].nama_usaha}".`)
   }
@@ -92,21 +94,21 @@ export const POST = handle(async (request: Request) => {
 
   const [result] = await db.query<ResultSetHeader>(
     `INSERT INTO prospects (nama_usaha, sektor, kontak_nama, kontak_jabatan, telepon, email, alamat, kota, sumber, kebutuhan, estimasi_order, kompetitor, payment, catatan,
-       assigned_to, next_followup_at, created_by, last_activity_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+       assigned_to, next_followup_at, created_by, jenis_prospek, customer_id, last_activity_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
     [input.nama_usaha, input.sektor, input.kontak_nama, input.kontak_jabatan, input.telepon, input.email, input.alamat, input.kota, input.sumber,
-      input.kebutuhan, input.estimasi_order, input.kompetitor, input.payment, input.catatan, assigned, nextFollowup, user.id],
+      input.kebutuhan, input.estimasi_order, input.kompetitor, input.payment, input.catatan, assigned, nextFollowup, user.id, jenis, customer?.id ?? null],
   )
   const id = result.insertId
   if (products) await saveProspectProducts(id, products)
   // Spek teknik per produk dari form: analisa teknik dibuat & diserahkan ke Dept Teknik
   const analisa = await syncProspectAnalyses(id, body.products, user)
   await saveProspectSales(id, salesIds)
-  await logActivity(db, { prospectId: id, userId: user.id, jenis: 'status', hasil: `Prospek dibuat oleh ${user.name}${input.sumber ? ` (sumber: ${input.sumber})` : ''}`, statusTo: 'baru' })
+  await logActivity(db, { prospectId: id, customerId: customer?.id, userId: user.id, jenis: 'status', hasil: `Prospek dibuat oleh ${user.name}${input.sumber ? ` (sumber: ${input.sumber})` : ''}`, statusTo: 'baru' })
   for (const sid of salesIds.filter((s) => s !== user.id)) {
     await pushToUsers(await notify([sid], {
       type: 'prospek_baru',
-      title: `Prospek baru untuk Anda: ${input.nama_usaha}`,
+      title: `${jenis === 'lama' ? 'Prospek produk baru' : 'Prospek baru'} untuk Anda: ${input.nama_usaha}`,
       body: [input.kontak_nama, input.kota, input.kebutuhan].filter(Boolean).join(' · ') || `Dari ${user.name}`,
       prospectId: id,
       refKey: `prospek:${id}:${sid}`,
