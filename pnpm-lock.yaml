@@ -6,7 +6,7 @@ settings:
 
 overrides:
   cross-spawn: ^7.1.2
-  tar: ^8.0.5
+  tar: ^8.2.1
   hono: ^4.13.26
 
 importers:
@@ -1862,8 +1862,8 @@ packages:
     resolution: {integrity: sha512-NHFiWnAbMJxNNpBwiO7jJVGDuqMxT9/oV8v57RR+fgBQShkJil5inGD8/xWy0hjLyHQyX1tu27QANhlz3KBqCg==}
     engines: {node: '>=6'}
 
-  tar@8.0.5:
-    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   terminal-size@4.0.1:
@@ -2622,7 +2622,7 @@ snapshots:
       picomatch: 4.0.7
       react: 19.3.1
       smol-toml: 1.9.1
-      tar: 8.0.5
+      tar: 8.2.3
       typescript: 6.0.3
       wcwidth: 1.0.1
       yaml: 2.9.1
@@ -3457,7 +3457,7 @@ snapshots:
 
   tapable@2.3.4: {}
 
-  tar@8.0.5: {}
+  tar@8.2.3: {}
 
   terminal-size@4.0.1: {}
 
