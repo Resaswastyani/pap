@@ -4547,3 +4547,14 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
   .pap-sim-blocks, .pap-sim-detail .pap-sim-blocks { grid-template-columns:1fr; }
   .pap-sim-save > button { flex:1 1 100%; justify-content:center; }
 }
+
+/* Analisa Teknik: pilihan sensor print (gambar disensor / MARK SENSOR / Continues Print) */
+.pap-ta-sensor { display:flex; flex-wrap:wrap; gap:8px; grid-column:1 / -1; min-width:0; margin:0; padding:0; border:0; }
+.pap-ta-sensor legend { margin-bottom:6px; padding:0; color:var(--pap-text); font-size:12px; font-weight:600; }
+.pap-ta-inline-grid .pap-ta-sensor legend { color:var(--pap-muted); font-size:11px; }
+.pap-ta-sensor label, .pap-ta-inline-grid .pap-ta-sensor label { display:flex; flex:1 1 200px; flex-direction:row; align-items:center; gap:10px; min-height:44px; padding:8px 12px; border:1.5px solid var(--pap-border); border-radius:10px; background:var(--pap-surface); color:var(--pap-text); font-size:12.5px; font-weight:600; cursor:pointer; }
+.pap-ta-sensor label.on { border-color:var(--pap-accent); background:color-mix(in srgb, var(--pap-accent) 9%, var(--pap-surface)); }
+.pap-ta-sensor label:focus-within { outline:2px solid var(--pap-accent); outline-offset:2px; }
+.pap-ta-sensor input { width:17px; height:17px; flex:none; margin:0; accent-color:var(--pap-accent); }
+.pap-ta-sensor small { display:block; color:var(--pap-muted); font-size:11px; font-weight:400; line-height:1.35; }
+.pap-ta-sensor:disabled label { cursor:default; opacity:.75; }

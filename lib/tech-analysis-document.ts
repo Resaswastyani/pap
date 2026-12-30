@@ -28,6 +28,12 @@ export const KUALITAS_LABEL = { mudah: 'Mudah', sedang: 'Sedang', sulit: 'Sulit'
 const TITLE_ANALISA = 'Analisa Aspek Tehnik Atas Rencana Order Baru / Spec Baru'
 const TITLE_SO = 'Rekomendasi Proses Produksi - dari Dept Tehnik &#8594; Tujuan PRODUKTIVITAS MAKSIMAL'
 
+// Kotak centang sensor print sesuai formulir: gambar yang bisa disensor -> jika tidak ada, MARK SENSOR; Continues Print
+const cek = (on: boolean) => (on ? '<b>&#9745;</b>' : '&#9744;')
+// Isi melebar sampai kolom terakhir (span) agar cukup dua baris; order polos tidak memakai baris ini
+const sensorRow = (a: TechAnalysis, label: string, cls: string, span: number) => a.print_jenis === 'polos' ? '' :
+  `<tr><td class="${cls}">${label}</td><td class="eq">=</td><td colspan="${span}">Gambar yg bisa disensor ${cek(a.sensor_gambar)} &#8594; jika tdk ada, ditambah <b>MARK SENSOR</b> ${cek(a.mark_sensor)}<br>Continues Print ${cek(a.continues_print)}</td></tr>`
+
 export async function techAnalysisSettings() {
   return loadSettings('doc.')
 }
@@ -85,6 +91,7 @@ ${kop}
   ${row('Lebar (cm)', n(a.lebar_cm), '', true)}
   ${row('Tebal (mm)', n(a.tebal_mm, 4), '', true)}
   ${row('POLOS / Jml Print', esc(print), `Tingkat Kesulitan Print = ${esc(a.kesulitan_print ?? '')}`, true)}
+  ${sensorRow(a, 'Sensor Print', 'lbl in', 2)}
   ${row('Jumlah Gambar / Kantong <i>(diisi PPIC)</i>', a.jumlah_gambar !== null ? n(a.jumlah_gambar) : '', '', true)}
   ${row('Campuran Bahan Baku <i>(diisi PPIC)</i>', br(a.campuran_bahan), '', true)}
   ${row('Aturan Packing <i>(diisi Marketing)</i>', br(a.aturan_packing), '', true)}
@@ -152,6 +159,7 @@ ${kop}
   ${r('<b>Nama Produk</b> <i>(diisi PPIC)</i>', `<b>${esc(a.nama_produk)}</b>`)}
   ${r('<b>Nomor Order / Buffer Stock</b> <i>(diisi PPIC)</i>', esc(a.so_number ?? ''))}
   ${r('<b>Nama Customer</b> <i>(diisi PPIC)</i>', esc(a.nama_customer))}
+  ${sensorRow(a, 'Sensor Print <i>(diisi PPIC)</i>', 'lbl', 3)}
   ${r('Jumlah Gambar / Kantong <i>(diisi PPIC)</i>', a.jumlah_gambar !== null ? n(a.jumlah_gambar) : '')}
   ${r('<b>Campuran Bahan Baku</b> <i>(diisi PPIC)</i>', br(a.campuran_bahan))}
   ${r('<b>Aturan Packing</b> <i>(diisi PPIC)</i>', br(a.aturan_packing))}

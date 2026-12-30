@@ -6,6 +6,7 @@ import type { UserProfile } from '@/lib/users'
 import { api, confirmDialog, Field, formatDate, Modal, Notice, Pager, RowActions, usePaged } from './ui'
 import { TaSignatures } from './tech-analysis-signature'
 import { AttachmentInput, AttachmentPanel, emptyAttachments, pendingCount, uploadPendingAttachments, type PendingAttachments } from './attachments'
+import { SensorOptions, sensorValues, type SensorValues } from './sensor-options'
 import { DesignPicker, DesignThumb, type Desain } from './order-custom-page'
 
 // Analisa Aspek Teknik atas Rencana Order Baru / Spec Baru: Marketing -> Dept Teknik -> Direksi, cetak PDF & Word
@@ -33,7 +34,7 @@ type Analysis = {
   catatan_lain: string | null; teknik_name: string | null; teknik_at: string | null; rekomendasi_direksi: string | null; direksi_name: string | null; direksi_at: string | null
   created_by: number | null; created_name: string | null; created_at: string; updated_at: string
   sumber?: string | null; customer_id?: number | null; so_number?: string | null; jumlah_gambar?: number | null; campuran_bahan?: string | null; aturan_packing?: string | null; desain?: Desain[]; roto?: 'dengan' | 'tanpa' | null
-}
+} & Partial<SensorValues>
 type Asal = '' | 'prospek' | 'so' | 'produk'
 const ASAL: [Asal, string][] = [['', 'Semua'], ['prospek', 'Prospek'], ['so', 'Sales Order'], ['produk', 'Data Produk']]
 type ListRes = { items: Analysis[]; counts: Partial<Record<Status, number>>; asalCounts?: Record<string, number>; can: { create: boolean; ppic?: boolean; teknik: boolean; direksi: boolean } }
@@ -163,12 +164,12 @@ type MarketingValues = {
   nama_produk: string; nama_customer: string; jenis_plastik: string; panjang_cm: string; lebar_cm: string; tebal_mm: string; print_jenis: '' | 'polos' | 'print'
   jumlah_warna: string; kesulitan_print: string; spec_lainnya: string; qty_order: string; qty_satuan: string; frekuensi: '' | 'sekali' | 'rutin'; rutin_bulan: string; critical_to_quality: string
   jumlah_gambar: string; campuran_bahan: string; aturan_packing: string; desain: Desain[]
-}
+} & SensorValues
 const toValues = (a?: Partial<Analysis>): MarketingValues => ({
   nama_produk: a?.nama_produk ?? '', nama_customer: a?.nama_customer ?? '', jenis_plastik: a?.jenis_plastik ?? '', panjang_cm: fmt(a?.panjang_cm), lebar_cm: fmt(a?.lebar_cm), tebal_mm: fmt(a?.tebal_mm),
   print_jenis: a?.print_jenis ?? '', jumlah_warna: fmt(a?.jumlah_warna), kesulitan_print: a?.kesulitan_print ?? '', spec_lainnya: a?.spec_lainnya ?? '', qty_order: fmt(a?.qty_order),
   qty_satuan: a?.qty_satuan ?? 'kg', frekuensi: a?.frekuensi ?? '', rutin_bulan: fmt(a?.rutin_bulan), critical_to_quality: a?.critical_to_quality ?? '',
-  jumlah_gambar: fmt(a?.jumlah_gambar), campuran_bahan: a?.campuran_bahan ?? '', aturan_packing: a?.aturan_packing ?? '', desain: a?.desain ?? [],
+  jumlah_gambar: fmt(a?.jumlah_gambar), campuran_bahan: a?.campuran_bahan ?? '', aturan_packing: a?.aturan_packing ?? '', desain: a?.desain ?? [], ...sensorValues(a),
 })
 
 // lockNames: nama produk & customer dari Sales Order (PPIC) tidak diubah; gambar: bagian lampiran gambar di bawah form
@@ -207,6 +208,7 @@ function MarketingFields({ v, set, disabled, products, onPickProduct, lockNames,
         {v.print_jenis === 'print' && <Field label="Jumlah warna print"><input className="pap-input" inputMode="numeric" disabled={disabled} value={v.jumlah_warna} onChange={numOnly('jumlah_warna')} /></Field>}
         {v.print_jenis === 'print' && <Field label="Tingkat kesulitan print"><input className="pap-input" maxLength={255} disabled={disabled} value={v.kesulitan_print} onChange={on('kesulitan_print')} placeholder="mis. gradasi, register ketat" /></Field>}
       </div>
+      {v.print_jenis !== 'polos' && <SensorOptions value={v} onChange={set} disabled={disabled} />}
       <Field label="Spec lainnya (airhole, pillow case, dll.)" full><textarea className="pap-input" rows={2} maxLength={5000} disabled={disabled} value={v.spec_lainnya} onChange={on('spec_lainnya')} /></Field>
       <div className="pap-form-grid pap-ta-grid4">
         <div className="pap-field"><span>Qty order</span><div className="pap-proj-unit"><input className="pap-input" inputMode="decimal" disabled={disabled} value={v.qty_order} onChange={numOnly('qty_order')} /><select className="pap-select" disabled={disabled} value={v.qty_satuan} onChange={on('qty_satuan')} aria-label="Satuan">{['kg', 'pcs', 'lembar', 'roll', 'pack'].map((s) => <option key={s} value={s}>{s}</option>)}</select></div></div>
@@ -636,7 +638,7 @@ export type TeknikSpec = {
   files?: PendingAttachments
   analysis?: { id: number; nomor: string; status: Status } | null
   mintaManual?: boolean
-}
+} & Partial<SensorValues>
 export const emptyTeknik = (): TeknikSpec => ({ minta: false, panjang_cm: '', lebar_cm: '', tebal_mm: '', print_jenis: '', jumlah_warna: '', kesulitan_print: '', spec_lainnya: '', frekuensi: '', rutin_bulan: '', critical_to_quality: '', jumlah_gambar: '', aturan_packing: '', desain: [] })
 // Isian teknik untuk dikirim ke server (tanpa file yang belum diunggah)
 export const teknikForSave = (t: TeknikSpec | null | undefined) => (t ? (({ files: _files, ...rest }) => rest)(t) : t)
@@ -650,7 +652,7 @@ export async function loadProductTeknik(productId: number): Promise<TeknikSpec |
   return {
     minta: true, panjang_cm: fmt(a.panjang_cm), lebar_cm: fmt(a.lebar_cm), tebal_mm: fmt(a.tebal_mm), print_jenis: a.print_jenis ?? '', jumlah_warna: fmt(a.jumlah_warna),
     kesulitan_print: a.kesulitan_print ?? '', spec_lainnya: a.spec_lainnya ?? '', frekuensi: a.frekuensi ?? '', rutin_bulan: fmt(a.rutin_bulan), critical_to_quality: a.critical_to_quality ?? '',
-    jumlah_gambar: fmt(a.jumlah_gambar), aturan_packing: a.aturan_packing ?? '', desain: a.desain ?? [],
+    jumlah_gambar: fmt(a.jumlah_gambar), aturan_packing: a.aturan_packing ?? '', desain: a.desain ?? [], ...sensorValues(a),
     analysis: { id: a.id, nomor: a.nomor, status: a.status },
   }
 }
@@ -662,7 +664,7 @@ export async function loadProspectTeknik(prospectId: number) {
     map.set(a.nama_produk.trim().toLowerCase(), {
       minta: true, panjang_cm: fmt(a.panjang_cm), lebar_cm: fmt(a.lebar_cm), tebal_mm: fmt(a.tebal_mm), print_jenis: a.print_jenis ?? '', jumlah_warna: fmt(a.jumlah_warna),
       kesulitan_print: a.kesulitan_print ?? '', spec_lainnya: a.spec_lainnya ?? '', frekuensi: a.frekuensi ?? '', rutin_bulan: fmt(a.rutin_bulan), critical_to_quality: a.critical_to_quality ?? '',
-      jumlah_gambar: fmt(a.jumlah_gambar), aturan_packing: a.aturan_packing ?? '', desain: a.desain ?? [],
+      jumlah_gambar: fmt(a.jumlah_gambar), aturan_packing: a.aturan_packing ?? '', desain: a.desain ?? [], ...sensorValues(a),
       analysis: { id: a.id, nomor: a.nomor, status: a.status },
     })
   }
@@ -695,7 +697,7 @@ export function TeknikSpecPanel({ value, onChange }: { value: TeknikSpec | null 
     const next = { ...(t ?? emptyTeknik()), ...patch }
     if (!('minta' in patch) && !next.mintaManual) {
       next.minta = [next.panjang_cm, next.lebar_cm, next.tebal_mm, next.print_jenis, next.jumlah_warna, next.kesulitan_print, next.spec_lainnya, next.frekuensi, next.critical_to_quality, next.jumlah_gambar, next.aturan_packing].some((x) => String(x ?? '').trim())
-        || !!next.desain?.length || !!(next.files && pendingCount(next.files))
+        || next.sensor_gambar || next.mark_sensor || next.continues_print || !!next.desain?.length || !!(next.files && pendingCount(next.files))
     }
     onChange(next)
   }
@@ -726,6 +728,7 @@ export function TeknikSpecPanel({ value, onChange }: { value: TeknikSpec | null 
                   <select className="pap-select" value={t?.frekuensi ?? ''} onChange={(e) => set({ frekuensi: e.target.value as TeknikSpec['frekuensi'] })}><option value="">Ikut cycle</option><option value="sekali">Hanya 1x</option><option value="rutin">Rutin</option></select>
                 </label>
                 {t?.frekuensi === 'rutin' && <label><span>Rutin per … bulan</span><input className="pap-input" inputMode="numeric" value={t.rutin_bulan} onChange={num('rutin_bulan')} /></label>}
+                {t?.print_jenis !== 'polos' && <SensorOptions value={t} onChange={set} />}
                 <label className="full"><span>Spec lainnya (airhole, pillow case, dll.)</span><input className="pap-input" maxLength={1000} value={t?.spec_lainnya ?? ''} onChange={txt('spec_lainnya')} placeholder="Kosong = pakai Spek khusus / catatan produk" /></label>
                 <label><span>Jumlah gambar / kantong (diisi PPIC)</span><input className="pap-input" inputMode="numeric" value={t?.jumlah_gambar ?? ''} onChange={num('jumlah_gambar')} placeholder="mis. 2" /></label>
                 <label className="full"><span>Critical to quality</span><input className="pap-input" maxLength={1000} value={t?.critical_to_quality ?? ''} onChange={txt('critical_to_quality')} placeholder="mis. sealing kuat, warna logo sesuai" /></label>

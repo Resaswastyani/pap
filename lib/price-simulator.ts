@@ -186,6 +186,7 @@ export async function saveAcuan(body: Record<string, unknown>, user: UserProfile
     waste_persen: Math.round(angka(body.waste_persen, 'Waste & BS (%)', 0, 100) * 100) / 100, jumlah_order: bulat(body.jumlah_order, 'Jml order', 1, 100_000_000),
   }
   const keys = Object.keys(LABEL) as (keyof Acuan)[]
+  // aislop-ignore-next-line security/sql-injection -- nama kolom dari konstanta LABEL; semua nilai lewat parameter
   await db.query(`UPDATE price_sim_settings SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_by = ? WHERE kode = ?`, [...keys.map((k) => next[k]), user.id, kode])
   return { kode, changes: keys.filter((k) => old[k] !== next[k]).map((k) => ({ field: LABEL[k], from: String(old[k]), to: String(next[k]) })) }
 }

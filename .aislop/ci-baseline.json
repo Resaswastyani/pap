@@ -1510,7 +1510,7 @@
       "rule": "jsx-a11y/no-autofocus",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "733f4a0d225b1002",
+      "fingerprint": "c45fc1206fe3dc88",
       "count": 1
     },
     {
@@ -1524,7 +1524,7 @@
       "rule": "next/no-img-element",
       "engine": "lint",
       "file": "components/pap/app-shell.tsx",
-      "fingerprint": "733f4a0d225b1002",
+      "fingerprint": "c45fc1206fe3dc88",
       "count": 1
     },
     {
@@ -4344,13 +4344,6 @@
     {
       "rule": "security/sql-injection",
       "engine": "security",
-      "file": "lib/attachments.ts",
-      "fingerprint": "c9d1369c76fb65e3",
-      "count": 1
-    },
-    {
-      "rule": "security/sql-injection",
-      "engine": "security",
       "file": "lib/attendance.ts",
       "fingerprint": "9924981848516717",
       "count": 1
@@ -4857,13 +4850,6 @@
       "engine": "security",
       "file": "lib/recycle-bin.ts",
       "fingerprint": "63f6a8a1d3a428c0",
-      "count": 1
-    },
-    {
-      "rule": "security/sql-injection",
-      "engine": "security",
-      "file": "lib/recycle-bin.ts",
-      "fingerprint": "bca4fa7d3b0e46b7",
       "count": 1
     },
     {

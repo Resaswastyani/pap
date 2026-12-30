@@ -74,7 +74,8 @@ export function serializeAnalysis(r: Row) {
     tanggal_serah: (r.tanggal_serah as string) ?? null,
     nama_produk: String(r.nama_produk), nama_customer: String(r.nama_customer), jenis_plastik: (r.jenis_plastik as string) ?? null,
     panjang_cm: num(r.panjang_cm), lebar_cm: num(r.lebar_cm), tebal_mm: num(r.tebal_mm), print_jenis: (r.print_jenis as 'polos' | 'print') ?? null,
-    jumlah_warna: num(r.jumlah_warna), kesulitan_print: (r.kesulitan_print as string) ?? null, spec_lainnya: (r.spec_lainnya as string) ?? null,
+    jumlah_warna: num(r.jumlah_warna), kesulitan_print: (r.kesulitan_print as string) ?? null,
+    sensor_gambar: !!Number(r.sensor_gambar), mark_sensor: !!Number(r.mark_sensor), continues_print: !!Number(r.continues_print), spec_lainnya: (r.spec_lainnya as string) ?? null,
     qty_order: num(r.qty_order), qty_satuan: (r.qty_satuan as string) ?? null, frekuensi: (r.frekuensi as 'sekali' | 'rutin') ?? null, rutin_bulan: num(r.rutin_bulan),
     critical_to_quality: (r.critical_to_quality as string) ?? null,
     // Data lama: tanpa Kec Roto Max / Tumpuk; isian "Tumpuk 2" di kolom Jalur dulu (gabungan) dipindah ke kolom Tumpuk
@@ -184,6 +185,8 @@ export async function readMarketingSection(body: Record<string, unknown>) {
     extra.customer_id = c ? Number(c.id) : null
   }
   if ('so_accurate_id' in body) { extra.so_accurate_id = num(body.so_accurate_id); extra.so_number = str(body.so_number, 80) || null }
+  // Pilihan sensor print: tidak berlaku untuk order polos
+  for (const k of ['sensor_gambar', 'mark_sensor', 'continues_print']) if (k in body) extra[k] = print !== 'polos' && body[k] === true ? 1 : 0
   // Isian PPIC (jumlah gambar, campuran bahan baku) & aturan packing: hanya diubah bila dikirim
   const ppic = Object.fromEntries(Object.entries({ ...readPpicSection(body), aturan_packing: str(body.aturan_packing, 5000) || null }).filter(([k]) => k in body))
   return {

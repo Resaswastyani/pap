@@ -74,6 +74,7 @@ function TrendCard({ items, suppliers }: { items: ResinUpdate[]; suppliers: stri
       </div>
       {shown.some((s) => s.points.length > 1) ? <ResinPriceChart series={shown} label={`${title}, ${supplier}`} />
         : <div className="pap-empty">Grafik muncul setelah ada harga {resin?.toUpperCase()} {supplier} dari minimal dua tanggal.</div>}
+      {/* aislop-ignore-next-line jsx-a11y/prefer-tag-over-role -- legenda grafik berupa tombol pilihan, bukan isian form */}
       <div className="pap-viz-legend pap-rp-legend" role="group" aria-label="Pilih jenis plastik">
         {series.map((s) => (
           <button key={s.key} type="button" aria-pressed={resin === s.key} className={resin === s.key ? 'active' : resin ? 'dim' : ''} onClick={() => setResin(resin === s.key ? null : s.key as Resin)}>
