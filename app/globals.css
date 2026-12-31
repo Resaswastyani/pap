@@ -4415,20 +4415,34 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 .pap-tree-lights circle:nth-child(even) { animation-delay:-1.2s; }
 .pap-snow { position:fixed; inset:0; z-index:14; overflow:hidden; pointer-events:none; }
 .pap-snow i { position:absolute; top:-24px; color:#6ea6e4; font-style:normal; line-height:1; opacity:.8; will-change:transform; animation:pap-snowfall linear infinite; }
-/* Gunung salju: lapisan depan naik dulu, lalu bukit pinus, puncak gunung, terakhir langit sampai layar tertutup penuh */
-.pap-snow:has(.pap-snow-pile.tall) { z-index:62; }
-.pap-snow-pile { position:absolute; inset:0; overflow:hidden; }
-.pap-snow-pile > div { position:absolute; inset:0; transition:transform .65s ease-in, opacity .65s ease-in; }
-.pap-snow-pile.melting > div { transform:translateY(100%); opacity:0; }
-.pap-snow-pile.full, .pap-snow-pile.tall path, .pap-snow-pile.tall circle { pointer-events:auto; }
-.pap-mount { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; transform:translateY(60%); will-change:transform; animation:pap-snowpile 100s ease-out forwards; }
-.pap-mount.mid { transform:translateY(75%); animation-duration:150s; animation-delay:25s; }
-.pap-mount.back { transform:translateY(100%); animation-duration:165s; animation-delay:45s; }
-.pap-mount-sky { position:absolute; inset:0; background:linear-gradient(#6fa5de,#d6e8fa 75%); opacity:0; animation:pap-mount-sky 45s linear 170s forwards; }
-.pap-snowman-wave { transform-origin:48px -106px; animation:pap-snowman-wave 1.8s ease-in-out infinite alternate; }
-@keyframes pap-snowpile { to { transform:translateY(0); } }
-@keyframes pap-mount-sky { to { opacity:1; } }
-@keyframes pap-snowman-wave { from { transform:rotate(-12deg); } to { transform:rotate(14deg); } }
+/* Screen saver malam tahun baru (new-year-scene.tsx): jalan & tokoh naik dulu, lalu langit malam, kembang api, dan gedung menutup layar */
+.pap-snow:has(.pap-fest.full) { z-index:62; }
+.pap-snow:has(.pap-fest) > i { visibility:hidden; }
+.pap-fest { position:absolute; inset:0; overflow:hidden; }
+.pap-fest.full { pointer-events:auto; }
+.pap-fest > div { position:absolute; inset:0; transition:transform .65s ease-in, opacity .65s ease-in; }
+.pap-fest.melting > div { transform:translateY(100%); opacity:0; }
+.pap-fest-layer { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; transform:translateY(42%); will-change:transform; animation:pap-fest-rise 40s ease-out forwards; }
+.pap-fest-layer.kota { transform:translateY(80%); animation-duration:10s; }
+.pap-fest-sky { position:absolute; inset:0; background:linear-gradient(#070b26,#1b1f52 55%,#4a2f6e 85%); opacity:0; animation:pap-fest-fade 7s ease-out forwards; }
+.pap-fest-sky-works { position:absolute; inset:0; display:block; width:100%; height:100%; opacity:0; animation:pap-fest-fade 5s ease-out 2s forwards; }
+.pap-fest-bob { animation:pap-fest-bob .34s ease-in-out infinite alternate; }
+.pap-fest-leg { animation:pap-fest-swing .34s ease-in-out infinite alternate; }
+.pap-fest-arm { animation:pap-fest-swing .34s ease-in-out infinite alternate-reverse; }
+.pap-fest-leg.balik { animation-direction:alternate-reverse; }
+.pap-fest-arm.balik { animation-direction:alternate; }
+.pap-fest-wave { animation:pap-fest-wave .9s ease-in-out infinite alternate; }
+.pap-fest-dangle { animation:pap-fest-wave 1.1s ease-in-out infinite alternate; }
+.pap-fest-spark { animation:pap-fest-spark .5s linear infinite alternate; }
+.pap-fest-siren { animation:pap-fest-siren 1.2s ease-in-out infinite; }
+.pap-fest-siren.balik { animation-delay:-.6s; }
+@keyframes pap-fest-rise { to { transform:translateY(0); } }
+@keyframes pap-fest-fade { to { opacity:1; } }
+@keyframes pap-fest-bob { to { transform:translateY(-9px); } }
+@keyframes pap-fest-swing { from { transform:rotate(-20deg); } to { transform:rotate(20deg); } }
+@keyframes pap-fest-wave { from { transform:rotate(-6deg); } to { transform:rotate(7deg); } }
+@keyframes pap-fest-spark { from { transform:rotate(0) scale(.75); } to { transform:rotate(40deg) scale(1.12); } }
+@keyframes pap-fest-siren { 0%,100% { opacity:1; } 50% { opacity:.25; } }
 @keyframes pap-snowfall { from { transform:translate3d(0,0,0) rotate(0); } to { transform:translate3d(var(--drift),calc(100vh + 48px),0) rotate(320deg); } }
 @keyframes pap-twinkle { 50% { opacity:.35; } }
 @media (min-width:801px) and (max-width:1100px) {
@@ -4436,14 +4450,17 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 }
 @media (min-width:801px) and (max-height:640px) { .pap-xmas-scene { height:38px; } }
 @media (max-width:800px) { .pap-snow i:nth-child(n+13) { display:none; } }
-/* Perangkat yang efek animasinya dimatikan (setelan Windows, hemat baterai HP): salju tetap jatuh, karena aturan umum di atas memendekkan semua animasi jadi .01ms */
+/* Perangkat yang efek animasinya dimatikan (setelan Windows, hemat baterai HP): salju & screen saver tetap bergerak, karena aturan umum di atas memendekkan semua animasi jadi .01ms */
 @media (prefers-reduced-motion:reduce) {
   .pap-snow i { animation-duration:var(--dur)!important; }
-  .pap-mount { animation-duration:100s!important; }
-  .pap-mount.mid { animation-duration:150s!important; }
-  .pap-mount.back { animation-duration:165s!important; }
-  .pap-mount-sky { animation-duration:45s!important; }
-  .pap-snowman-wave { animation:none; }
+  .pap-fest-layer { animation-duration:40s!important; }
+  .pap-fest-layer.kota { animation-duration:10s!important; }
+  .pap-fest-sky { animation-duration:7s!important; }
+  .pap-fest-sky-works { animation-duration:5s!important; }
+  .pap-fest-bob, .pap-fest-leg, .pap-fest-arm { animation-duration:.34s!important; }
+  .pap-fest-wave, .pap-fest-dangle { animation-duration:1s!important; }
+  .pap-fest-spark { animation-duration:.5s!important; }
+  .pap-fest-siren { animation-duration:1.2s!important; }
   .pap-tree-lights circle { animation:none; }
 }
 @media print { .pap-snow, .pap-breadcrumb .pap-xmas-tree, .pap-xmas-scene { display:none; } }
