@@ -64,7 +64,7 @@ function NewYearShow() {
   return (
     <div className={`pap-fest${stage >= 2 ? ' full' : ''}${melting ? ' melting' : ''}`}>
       <div>
-        {stage >= 2 && <><div className="pap-fest-sky" /><Fireworks /><Kota /></>}
+        {stage >= 2 && <><div className="pap-fest-sky" /><Fireworks /><Kota /><p className="pap-fest-title">Happy New Year<b>2027</b></p></>}
         <Jalan />
       </div>
     </div>

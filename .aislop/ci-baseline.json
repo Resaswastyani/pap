@@ -3176,14 +3176,14 @@
       "rule": "complexity/function-too-long",
       "engine": "code-quality",
       "file": "components/pap/prospect-page.tsx",
-      "fingerprint": "3894671b068602a8",
+      "fingerprint": "712eee46a554201e",
       "count": 1
     },
     {
       "rule": "complexity/function-too-long",
       "engine": "code-quality",
       "file": "components/pap/prospect-page.tsx",
-      "fingerprint": "712eee46a554201e",
+      "fingerprint": "c06e5cc3ac7702ee",
       "count": 1
     },
     {
@@ -3218,14 +3218,14 @@
       "rule": "react/set-state-in-effect",
       "engine": "lint",
       "file": "components/pap/prospect-page.tsx",
-      "fingerprint": "e5768825dc63875a",
+      "fingerprint": "be057365ba6aa0cc",
       "count": 1
     },
     {
       "rule": "react/set-state-in-effect",
       "engine": "lint",
       "file": "components/pap/prospect-page.tsx",
-      "fingerprint": "eb20ba553d9b584d",
+      "fingerprint": "e5768825dc63875a",
       "count": 1
     },
     {

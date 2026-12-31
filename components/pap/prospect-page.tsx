@@ -676,9 +676,9 @@ function ProspectDetail({ id, autoEdit = false, user, users, onClose, onEdit, on
       setCanFollowUp(res.canFollowUp ?? res.canEdit)
       setCanSupervise(res.canSupervise)
       // Dibuka dari tombol Ubah di daftar: langsung ke form bila boleh diubah
+      // aislop-ignore-next-line react-hooks/exhaustive-deps -- autoEdit / onEdit hanya dipakai sekali saat dibuka; memuat ulang cukup saat id berganti
       if (autoEdit && !editOpened.current) {
         editOpened.current = true
-        // aislop-ignore-next-line react-hooks/exhaustive-deps -- autoEdit / onEdit hanya dipakai sekali saat dibuka; memuat ulang cukup saat id berganti
         if (res.canEdit) onEdit(res.item)
         else setError('Anda tidak bisa mengubah prospek ini (hanya sales PIC / supervisor).')
       }

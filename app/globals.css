@@ -4426,6 +4426,9 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 .pap-fest-layer.kota { transform:translateY(80%); animation-duration:10s; }
 .pap-fest-sky { position:absolute; inset:0; background:linear-gradient(#070b26,#1b1f52 55%,#4a2f6e 85%); opacity:0; animation:pap-fest-fade 7s ease-out forwards; }
 .pap-fest-sky-works { position:absolute; inset:0; display:block; width:100%; height:100%; opacity:0; animation:pap-fest-fade 5s ease-out 2s forwards; }
+/* Ucapan di langit: ukuran mengikuti sisi layar yang sempit supaya muat di HP, tablet, dan desktop */
+.pap-fest-title { position:absolute; top:7%; right:0; left:0; margin:0; padding:0 16px; color:#fff; font-size:min(8.6vw,10vh); font-weight:900; line-height:1.05; letter-spacing:.03em; text-align:center; text-transform:uppercase; white-space:nowrap; text-shadow:0 .04em 0 #7a1f4b,0 0 .3em rgb(255 122 217 / .75),0 .06em .5em rgb(7 11 38 / .9); pointer-events:none; opacity:0; animation:pap-fest-title 2.4s cubic-bezier(.2,.9,.3,1.15) 3s forwards; }
+.pap-fest-title b { display:block; color:#ffd34d; font-size:2em; font-weight:900; line-height:1; letter-spacing:.05em; text-shadow:0 .03em 0 #a65a00,0 0 .22em rgb(255 190 60 / .75),0 .05em .3em rgb(7 11 38 / .9); }
 .pap-fest-bob { animation:pap-fest-bob .34s ease-in-out infinite alternate; }
 .pap-fest-leg { animation:pap-fest-swing .34s ease-in-out infinite alternate; }
 .pap-fest-arm { animation:pap-fest-swing .34s ease-in-out infinite alternate-reverse; }
@@ -4438,6 +4441,7 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
 .pap-fest-siren.balik { animation-delay:-.6s; }
 @keyframes pap-fest-rise { to { transform:translateY(0); } }
 @keyframes pap-fest-fade { to { opacity:1; } }
+@keyframes pap-fest-title { from { opacity:0; transform:translateY(24px) scale(.8); } to { opacity:1; transform:none; } }
 @keyframes pap-fest-bob { to { transform:translateY(-9px); } }
 @keyframes pap-fest-swing { from { transform:rotate(-20deg); } to { transform:rotate(20deg); } }
 @keyframes pap-fest-wave { from { transform:rotate(-6deg); } to { transform:rotate(7deg); } }
@@ -4457,6 +4461,7 @@ html.pap-xmas .pap-brand-logo::after { top:-13px; left:-9px; width:27px; height:
   .pap-fest-layer.kota { animation-duration:10s!important; }
   .pap-fest-sky { animation-duration:7s!important; }
   .pap-fest-sky-works { animation-duration:5s!important; }
+  .pap-fest-title { animation-duration:2.4s!important; }
   .pap-fest-bob, .pap-fest-leg, .pap-fest-arm { animation-duration:.34s!important; }
   .pap-fest-wave, .pap-fest-dangle { animation-duration:1s!important; }
   .pap-fest-spark { animation-duration:.5s!important; }
